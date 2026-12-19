@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"testing"
@@ -61,5 +62,22 @@ func TestBooklet(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// One red pixel encoded as an Adam7 PNG.
+func TestInterlacedFormula(t *testing.T) {
+	raw, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAFoEvQfAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := workbook{sheetStyle: styles["portrait"], title: "公式", personal: true, lookup: func(string) ([]byte, error) { return raw, nil }}
+	q := Question{Stem: "[img:公式图/t.png]", Options: []string{"红", "蓝"}, Answer: "A", Section: "例题"}
+	if err = b.plan([]Question{q}, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := b.render(false)
+	if err != nil || !bytes.Contains(data, []byte("/Image")) || raw[28] != 1 {
+		t.Fatal("formula image not embedded", err)
 	}
 }

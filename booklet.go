@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"github.com/signintech/gopdf"
 	"image"
+	"image/draw"
 	_ "image/jpeg"
-	_ "image/png"
+	"image/png"
 	"strconv"
 	"strings"
 )
@@ -85,6 +86,25 @@ func (b *workbook) measure(r rune) float64 {
 	return w
 }
 
+// GoPDF only accepts non-interlaced PNGs with up to 8 bits per channel.
+// Decode exceptional images in memory, leaving the source bank untouched.
+func pdfPNG(data []byte, cfg image.Config) ([]byte, error) {
+	if cfg.Height <= 0 || cfg.Width > (16<<20)/cfg.Height {
+		return nil, errors.New("配图像素过多")
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	rgba := image.NewNRGBA(img.Bounds())
+	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
+	var buf bytes.Buffer
+	if err = png.Encode(&buf, rgba); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func (b *workbook) lines(s string, width float64) []row {
 	var rows []row
 	line := row{height: b.size * 1.55}
@@ -143,10 +163,17 @@ func (b *workbook) lines(s string, width float64) []row {
 				b.err = fmt.Errorf("缺少配图 %s: %w", name, err)
 				return nil
 			}
-			cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+			cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 			if err != nil {
 				b.err = err
 				return nil
+			}
+			if format == "png" && len(data) > 28 && (data[28] != 0 || data[24] > 8) {
+				data, err = pdfPNG(data, cfg)
+				if err != nil {
+					b.err = fmt.Errorf("转换配图 %s: %w", name, err)
+					return nil
+				}
 			}
 			w, h := float64(cfg.Width), float64(cfg.Height)
 			scale := min(.72, width/w, (b.height-b.top-b.bottom-38)/h)
