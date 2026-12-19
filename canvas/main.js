@@ -42,11 +42,11 @@ const bands = [
 ].filter(([lo, hi]) =>
   packaged.questions.some((q) => q.rating >= lo && q.rating <= hi),
 );
-const blue = "#7680cf",
-  ink = "#423c62",
-  gray = "#536f99",
-  green = "#078264",
-  red = "#c44269";
+const accent = "#285947",
+  ink = "#1c3028",
+  gray = "#515b50",
+  green = "#217049",
+  red = "#b63a25";
 const images = new Map();
 function reset() {
   images.clear();
@@ -99,14 +99,16 @@ function box(x, y, w, h, color) {
   ctx.arcTo(x, y, x + w, y, r);
   ctx.fill();
 }
+const family =
+  'px "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
 function text(s, x, y, color = ink, size = 16, bold = false) {
   ctx.fillStyle = color;
-  ctx.font = (bold ? "bold " : "") + size + "px sans-serif";
+  ctx.font = (bold ? "bold " : "") + size + family;
   ctx.textBaseline = "top";
   ctx.fillText(String(s), x, y);
 }
 function lines(s, size, w) {
-  ctx.font = size + "px sans-serif";
+  ctx.font = size + family;
   let result = [],
     line = "";
   for (const c of s) {
@@ -133,7 +135,7 @@ function paragraph(s, w, size) {
       },
     };
   }
-  ctx.font = size + "px sans-serif";
+  ctx.font = size + family;
   let rows = [],
     parts = [],
     offset = 0,
@@ -225,27 +227,27 @@ function para(s, x, y, w, size, color) {
   return y + part.height;
 }
 function button(x, y, w, h, label, fn, on = true) {
-  box(x, y, w, h, on ? blue : "#ffffff");
-  ctx.font = "bold 15px sans-serif";
+  box(x, y, w, h, on ? accent : "#ffffff");
+  ctx.font = "bold 15" + family;
   text(
     label,
     x + (w - ctx.measureText(label).width) / 2,
     y + (h - 15) / 2,
-    on ? "white" : blue,
+    on ? "white" : accent,
     15,
     true,
   );
   buttons.push({ x, y, w, h, fn });
 }
 function draw() {
-  ctx.fillStyle = "#f8f3fc";
+  ctx.fillStyle = "#f6f3eb";
   ctx.fillRect(-left / scale, 0, canvas.width / scale, height + 1);
   buttons = [];
 
   let y = topY - scroll;
   if (painted) {
     ctx.drawImage(spring, 0, y, 360, 120);
-    ctx.fillStyle = "rgba(39,61,112,0.28)";
+    ctx.fillStyle = "rgba(47,43,21,0.63)";
     ctx.fillRect(0, y, 360, 120);
   }
   text(
@@ -334,10 +336,10 @@ function draw() {
       gray,
       14,
     );
-    text("答对 " + right, 287, y, blue, 14, true);
+    text("答对 " + right, 287, y, accent, 14, true);
     y += 25;
-    box(15, y, 330, 6, "#f4cce6");
-    box(15, y, (330 * (pos + 1)) / pool.length, 6, blue);
+    box(15, y, 330, 6, "#e7dfcc");
+    box(15, y, (330 * (pos + 1)) / pool.length, 6, accent);
     y += 20;
     if (q.material) y = para(q.material, 15, y, 330, 15, gray) + 10;
     y = para(q.stem, 15, y, 330, 18, ink) + 12;
@@ -345,11 +347,17 @@ function draw() {
       const letter = "ABCDEFGH"[i],
         active = picked.includes(letter),
         correct = checked && q.answer.includes(letter);
-      const color = correct ? green : active ? (checked ? red : blue) : "white";
+      const color = correct
+        ? green
+        : active
+          ? checked
+            ? red
+            : accent
+          : "white";
       const option = paragraph(o, 272, 16);
       const h = option.height + 22;
       box(14, y, 332, h, color);
-      text(letter, 28, y + 13, active || correct ? "white" : blue, 17, true);
+      text(letter, 28, y + 13, active || correct ? "white" : accent, 17, true);
       option.paint(59, y + 12, active || correct ? "white" : ink);
       buttons.push({
         x: 14,
@@ -412,7 +420,7 @@ function draw() {
     );
     y += 65;
   }
-  ctx.fillStyle = "#f8f3fc";
+  ctx.fillStyle = "#f6f3eb";
   ctx.fillRect(0, 0, width, topY - 5);
   ctx.fillRect(0, bottom, width, height - bottom);
   limit = Math.max(0, y + scroll - bottom);
@@ -422,7 +430,7 @@ function draw() {
     return;
   }
   if (limit)
-    box(354, topY + ((bottom - topY - 32) * scroll) / limit, 4, 32, "#8badf7");
+    box(354, topY + ((bottom - topY - 32) * scroll) / limit, 4, 32, "#a79565");
 }
 canvas.addEventListener("pointerdown", (e) => {
   drag = { start: e.clientY, base: scroll, moved: false };

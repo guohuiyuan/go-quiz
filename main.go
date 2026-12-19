@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"crypto/sha256"
 	"database/sql"
 	"embed"
 	"encoding/json"
@@ -15,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -61,6 +64,9 @@ func (s store) install(data []byte) (Bank, error) {
 	if err != nil {
 		return b, err
 	}
+	return s.saveBank(b, assets, nil)
+}
+func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error) {
 	raw, err := json.Marshal(b)
 	if err != nil {
 		return b, err
@@ -70,7 +76,18 @@ func (s store) install(data []byte) (Bank, error) {
 		return b, err
 	}
 	defer tx.Rollback()
-	_, err = tx.Exec(`INSERT INTO banks(id,title,n,body) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,n=excluded.n,body=excluded.body,state=json_remove(banks.state,'$.run','$.history')`, b.ID, b.Title, len(b.Questions), raw)
+	if option != nil {
+		var old []byte
+		err = tx.QueryRow("SELECT body FROM banks WHERE id=?", b.ID).Scan(&old)
+		if err != nil && err != sql.ErrNoRows {
+			return b, err
+		}
+		if (option.Status == "new" && err != sql.ErrNoRows) || (option.Status != "new" && (err != nil || sha256.Sum256(old) != option.prior)) {
+			return b, errors.New("本地题库已变化，请重新加载链接")
+		}
+	}
+	keepRun := option != nil && option.Status == "same"
+	_, err = tx.Exec(`INSERT INTO banks(id,title,n,body) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,n=excluded.n,body=excluded.body,state=CASE WHEN ? THEN banks.state ELSE json_remove(banks.state,'$.run','$.history') END`, b.ID, b.Title, len(b.Questions), raw, keepRun)
 	if err != nil {
 		return b, err
 	}
@@ -93,6 +110,7 @@ func (s store) install(data []byte) (Bank, error) {
 func (s store) router(host string) http.Handler {
 	mux := http.NewServeMux()
 	s.profileRoutes(mux)
+	s.remoteRoutes(mux, downloadBank)
 	mux.HandleFunc("POST /pdf/{id}", s.pdfHandler)
 	mux.HandleFunc("GET /font-license", func(w http.ResponseWriter, r *http.Request) {
 		data, _ := bundle.ReadFile("fonts/OFL.txt")
@@ -199,7 +217,9 @@ func main() {
 	file := flag.String("db", filepath.Join(root, "go-quiz", "quiz.db"), "SQLite path")
 	port := flag.Int("port", 0, "local port")
 	serve := flag.Bool("serve", false, "only run local server")
-	imp := flag.String("import", "", "bank JSON or upstream ZIP")
+	imp := flag.String("import", "", "bank JSON, ZIP or public GitHub/Gitee URL")
+	mirror := flag.String("mirror", "", "GitHub HTTPS mirror prefix")
+	choose := flag.String("bank-id", "", "select a bank from a repository URL")
 	id := flag.String("export", "", "export one bank by id")
 	out := flag.String("out", "dist", "output folder")
 	licensed := flag.Bool("licensed", false, "confirm separate permission to package ERRRC data (CLI export only)")
@@ -213,11 +233,16 @@ func main() {
 	}
 	defer s.Close()
 	if *imp != "" {
-		data, err := os.ReadFile(*imp)
-		if err != nil {
-			log.Fatal(err)
+		var b Bank
+		if strings.Contains(*imp, "://") || strings.HasPrefix(*imp, "github.com/") || strings.HasPrefix(*imp, "gitee.com/") {
+			b, err = s.importLink(context.Background(), *imp, *mirror, *choose)
+		} else {
+			var data []byte
+			data, err = os.ReadFile(*imp)
+			if err == nil {
+				b, err = s.install(data)
+			}
 		}
-		b, err := s.install(data)
 		if err != nil {
 			log.Fatal(err)
 		}

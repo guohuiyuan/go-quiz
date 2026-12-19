@@ -18,6 +18,9 @@ def click(action):
 
 def test_quiz():
     expect(page.locator(".hero")).to_contain_text("行测轻练")
+    assert page.locator(".modes button").first.evaluate(
+        "e=>parseFloat(getComputedStyle(e).fontSize) >= 16"
+    )
     click("banks")
     page.select_option("#sort", "asc")
     expect(page.locator("#results .score").first).to_have_text("880 分")
@@ -37,6 +40,9 @@ def test_quiz():
     page.fill("#count", "2")
     click("start:book")
     click("star")
+    assert page.locator('[data-action="star"]').evaluate(
+        "e=>e.offsetHeight <= 50 && e.scrollWidth <= e.clientWidth"
+    )
     click("pick:A")
     click("check")
     expect(page.locator(".note")).to_contain_text("正确答案 C")
@@ -114,8 +120,30 @@ def test_pdf(url):
     click("home")
 
 
+def test_import_form():
+    click("import")
+    expect(page.locator("#onlineTab")).to_have_attribute("aria-pressed", "true")
+    page.click("#readLink")
+    expect(page.locator("#importNotice")).to_contain_text("请粘贴")
+    page.fill("#bankUrl", "https://gitee.com/a/b/tree/master/math")
+    expect(page.locator("#mirrorSettings")).to_be_hidden()
+    page.click("#officialRepo")
+    expect(page.locator("#mirrorSettings")).to_be_visible()
+    page.select_option("#mirror", "custom")
+    page.fill("#mirrorUrl", "http://localhost:1234/")
+    page.click("#readLink")
+    expect(page.locator("#importNotice")).to_contain_text("HTTPS")
+    page.fill("#bankUrl", "https://gh-proxy.com/https://github.com/a/b")
+    expect(page.locator("#bankUrl")).to_have_value("https://github.com/a/b")
+    expect(page.locator("#mirror")).to_have_value("https://gh-proxy.com/")
+    page.click("#localTab")
+    expect(page.locator("#file")).to_be_visible()
+    click("close")
+
+
 def test_server(url):
     page.goto(url)
+    test_import_form()
     test_pdf(url)
     click("profile")
     page.fill("#nickname", "LocalProfileOnly")
@@ -155,6 +183,7 @@ def test_server(url):
     click("close")
     if os.getenv("XINGCE_ZIP"):
         click("import")
+        page.click("#localTab")
         page.set_input_files("#file", os.environ["XINGCE_ZIP"])
         click("install")
         expect(page.locator(".hero")).to_contain_text("3370", timeout=30000)
@@ -223,6 +252,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     subprocess.run([*args, "-export", "aptitude", "-out", root], check=True)
     page.set_viewport_size({"width": 390, "height": 844})
     with zipfile.ZipFile(root / "aptitude" / "bilibili.zip") as z:
+        assert "import.js" not in z.namelist()
+        assert b"import.js" not in z.read("index.html")
         z.extractall(root / "toy")
     page.goto((root / "toy" / "index.html").as_uri())
     test_quiz()

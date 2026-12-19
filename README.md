@@ -12,10 +12,34 @@
 
 打开后可直接练习内置的 [行测轻练、初中数学](https://github.com/guohuiyuan/go-quiz-banks)。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
 
-- 点「导入」选择晴题 JSON。同 ID 导入会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
+- 点「导入 → 链接导入」读取公开仓库，或在「本地文件」中选择晴题 JSON、行测 ZIP。从本地文件导入同 ID 题库时会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
 - 点「顺序练习」「随机练习」或「背题模式」，可限定章节、卷名、未做题、错题或收藏。单选和多选都需确认答案，最近一次答对后自动移出错题本。
 - 点「按难度组卷 / PDF」填写 800–4000 之间的难度分上下限、题量和时长。默认随机无放回抽题，也能按题库顺序或难度升序选题，考试交卷后显示成绩与逐题解析。暂存后计时继续，超时后在作答页自动交卷。记录保留最近 20 组。
 - 题库里可搜索题目并校准难度。可按分数升序或降序浏览。答题页点击分数也能修改。修改结果用于后续抽题与导出。
+
+## 从 GitHub 或 Gitee 导入题库
+
+1. 桌面端或本机网页点击「导入 → 链接导入」，粘贴公开 HTTPS 链接。也可以点「晴题题库仓库」或「行测真题 ZIP」自动填入。
+2. GitHub 默认直连，可选 GH-Proxy 或自定义 HTTPS 镜像前缀。自定义服务须支持「前缀 + 完整下载 URL」格式。镜像能看到下载地址并提供文件，请只选信任的服务。导入成功后记住线路，Gitee 始终直连。
+3. 点击「读取题库」，查看题名、文件路径、题量和安装状态。选中一本，确认后保存到本机。预览保留 5 分钟，关闭窗口不会安装。再次读取同一版本可直接打开并保留进度。同 ID 内容有变化时会提示确认更新，更新会清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
+
+![选择题库](docs/import.png)
+
+可以直接粘贴这些链接。
+
+- [完整题库仓库](https://github.com/guohuiyuan/go-quiz-banks) 包含行测轻练、初中数学和行测真题。
+- [行测目录](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 仅列出该目录下的题库。
+- [初中数学 JSON](https://github.com/guohuiyuan/go-quiz-banks/blob/main/junior-math.json) 和 [行测真题 ZIP](https://github.com/guohuiyuan/go-quiz-banks/blob/main/xingce/errrc-xingce.zip) 是单文件示例。也可以使用 Raw 文件链接。
+- [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 可直接按原仓库结构读取。其他题库需要采用晴题 JSON 或支持的压缩包格式。Gitee 支持类似 `https://gitee.com/用户名/仓库名/blob/master/bank.json` 的文件链接。
+
+仓库或目录通常需要下载完整分支 ZIP。单次下载上限 64 MiB，大仓库建议直接粘贴文件链接。无需提供密码或令牌。练习时不需要联网。导出的 B 站 Toy 和抖音小站只含所选题库，不提供远程导入。
+
+也可使用命令行。多个题库用 `-bank-id` 指定，只有一个时可省略。命令行会直接安装选中的题库。
+
+```sh
+go run . -import https://github.com/guohuiyuan/go-quiz-banks -bank-id errrc-xingce
+go run . -import https://github.com/guohuiyuan/go-quiz-banks/blob/main/junior-math.json -mirror https://gh-proxy.com/
+```
 
 ## 导出 PDF 做题本
 
@@ -37,7 +61,7 @@
 
 ## 行测真题
 
-推荐从 [晴题题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入」直接选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
+点「导入 → 行测真题 ZIP → 读取题库」即可预览。也可以从 [晴题题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入 → 本地文件」选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
 
 也可从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在晴题中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
 
@@ -110,4 +134,4 @@ E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可�
 
 PDF 内嵌 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 的 400 字重，采用 [SIL Open Font License 1.1](fonts/OFL.txt)，可在「来源与许可」查看。
 
-网页的樱花、粉蓝色调与浮动导航参考 [astro-koharu](https://github.com/cosZone/astro-koharu)，海边列车横幅使用 ImageGen 生成。交互参考 [Shiroha Quiz](https://github.com/reiqr/shiroha-quiz)，桌面技术参考 [go-music-dl](https://github.com/guohuiyuan/go-music-dl)。程序与内置原创题采用 [GNU AGPL v3](LICENSE)，导入内容遵循各自许可。
+界面采用米白、松绿与朱红配色，樱花与浮动导航参考 [astro-koharu](https://github.com/cosZone/astro-koharu)，海边列车横幅使用 ImageGen 生成。交互参考 [Shiroha Quiz](https://github.com/reiqr/shiroha-quiz)，桌面技术参考 [go-music-dl](https://github.com/guohuiyuan/go-music-dl)。程序与内置原创题采用 [GNU AGPL v3](LICENSE)，导入内容遵循各自许可。

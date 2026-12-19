@@ -78,14 +78,14 @@ def artwork(out, title, spring, channel):
         ]:
             page.set_viewport_size(dict(width=w, height=h))
             page.set_content(f"""<style>
-            body{{margin:0;overflow:hidden;background:linear-gradient(#e2f3ff,#8fc6ff);font:bold 62px sans-serif;text-align:center;color:#3466d9}}
-            img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:74% center}}
+            body{{margin:0;overflow:hidden;background:#f6f3eb;font:bold 62px sans-serif;text-align:center;color:#285947}}
+            img{{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:74% center;filter:sepia(.55) saturate(.9) hue-rotate(-24deg)}}
             section{{padding-top:{h * (0.045 if w == 1200 else 0.14)}px;position:relative}}
-            h1{{font-size:{min(108 if w == 1200 else 150, 920 // max(1, len(title)))}px;color:#163c82;margin:24px 0}}
-            footer{{position:absolute;bottom:40px;width:100%;font-size:40px;color:#285cc3}}
-            body:after{{content:"";position:absolute;inset:0;background:linear-gradient(#2e5fa854,transparent 75%)}}
-            section,h1,footer{{z-index:1;color:white;text-shadow:0 3px 16px #183776}}
-            footer{{background:#e486b5cc;border-radius:60px;bottom:150px;width:650px;left:215px;line-height:2.5}}
+            h1{{font-size:{min(108 if w == 1200 else 150, 920 // max(1, len(title)))}px;color:#253f37;margin:24px 0}}
+            footer{{position:absolute;bottom:40px;width:100%;font-size:40px;color:#285947}}
+            body:after{{content:"";position:absolute;inset:0;background:linear-gradient(#342b1785,transparent 75%)}}
+            section,h1,footer{{z-index:1;color:white;text-shadow:0 3px 16px #302516}}
+            footer{{background:#a9412adc;border-radius:60px;bottom:150px;width:650px;left:215px;line-height:2.5}}
             </style><img src="data:image/png;base64,{b64encode(spring).decode()}">""")
             page.evaluate(
                 """t=>{let s=document.createElement('section');s.innerText='晴 题';

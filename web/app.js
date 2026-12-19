@@ -398,9 +398,9 @@ function setup(
   }
   popup(
     mode === "exam" && !solo ? "按难度组卷" : modes[mode][0],
-    `<div class="stack">${select("section", "章节", options(sections()), section)}
+    `<div class="stack"><div class="paper-fields stack">${select("section", "章节", options(sections()), section)}
  ${papers.size ? select("paper", "试卷", [["", "全部试卷"], ...Array.from(papers, ([p, n]) => [p, `${p} · ${n} 题`])], "") : ""}
- <div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
+ </div><div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
  <div class="fields">${scoreInput("min", "最低难度分", range[0])}${scoreInput("max", "最高难度分", range[1])}</div>
  <div class="${mode === "exam" ? "fields" : ""}">${select(
    "scope",
@@ -688,29 +688,7 @@ async function act(action) {
     } catch {}
     return;
   }
-  if (a === "import")
-    return popup(
-      "导入题库",
-      `<p>选择晴题 JSON，或从 <a href="https://github.com/ERRRC/xingcezhenti" target="_blank" rel="noopener">ERRRC/xingcezhenti</a> 下载的原版 ZIP。也可导入 <a href="https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce" target="_blank" rel="noopener">晴题版行测 ZIP</a>，包含配图与原许可。</p><small>同 ID 会替换题目并清除旧试卷和练习记录，保留按题号保存的统计、笔记、收藏及难度。</small><input type="file" id="file" accept=".json,.zip">${btn("install", "确认导入", "primary")}`,
-    );
-  if (a === "install") {
-    const f = $("#file").files[0];
-    if (!f) return toast("请先选择文件");
-    const button = modal.querySelector(".primary");
-    button.disabled = true;
-    button.textContent = "导入中…";
-    try {
-      await pending;
-      const id = await request("/import", f);
-      modal.close();
-      await load(id);
-      toast("导入完成");
-    } finally {
-      button.disabled = false;
-      button.textContent = "确认导入";
-    }
-    return;
-  }
+  if (a === "import" && !solo) return openImport();
   if (a === "about")
     return popup(
       "来源与许可",

@@ -71,6 +71,12 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 			return nil, err
 		}
 		name := strings.TrimPrefix(strings.TrimPrefix(f, dir), "web/")
+		if name == "import.js" {
+			continue
+		}
+		if name == "index.html" {
+			src = bytes.ReplaceAll(src, []byte(`<script defer src="import.js"></script>`), nil)
+		}
 		if name == "bank.js" || name == "main.js" {
 			prefix := append([]byte("const packaged="), data...)
 			prefix = append(prefix, ";\n"...)

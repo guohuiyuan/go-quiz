@@ -30,6 +30,8 @@ func TestAPI(t *testing.T) {
 		return w.Body.String()
 	}
 	call("POST", "/state/aptitude", "{}", false, 403)
+	call("POST", "/remote/preview", "{}", false, 403)
+	call("POST", "/remote/commit", "{}", false, 403)
 	call("POST", "/pdf/aptitude", "{}", false, 403)
 	call("POST", "/pdf/aptitude", "{}", true, 400)
 	rawPDF := call("POST", "/pdf/aptitude", `{"ids":[2,0],"layout":"portrait","part":"questions"}`, true, 200)

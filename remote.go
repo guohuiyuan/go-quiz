@@ -1,0 +1,353 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"strings"
+	"sync"
+	"time"
+)
+
+type bankOption struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	File   string `json:"file"`
+	Count  int    `json:"count"`
+	Unique int    `json:"unique"`
+	Status string `json:"status"`
+	data   []byte
+	prior  [32]byte
+	digest [32]byte
+}
+
+func inspectBank(data []byte, file string) (bankOption, error) {
+	b, _, err := decode(data)
+	if err != nil {
+		return bankOption{}, err
+	}
+	ids := map[string]bool{}
+	for _, q := range b.Questions {
+		ids[q.ID] = true
+	}
+	canonical, _ := json.Marshal(b)
+	return bankOption{digest: sha256.Sum256(canonical), ID: b.ID, Title: b.Title, File: file, Count: len(b.Questions), Unique: len(ids), data: data}, nil
+}
+
+// Repository archives have a generated top directory. Inspect only JSON and
+// one level of packaged banks. Never extract a remote repository onto disk.
+func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption, error) {
+	if len(raw) > maxRemote {
+		return nil, errors.New("题库下载过大")
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if !bytes.HasPrefix(raw, []byte("PK")) {
+		if bytes.HasPrefix(trimmed, []byte("<")) {
+			return nil, errors.New("下载到的是网页，请检查公开权限或更换镜像")
+		}
+		b, err := inspectBank(raw, "")
+		if err != nil {
+			return nil, fmt.Errorf("不是有效的晴题 JSON：%w", err)
+		}
+		return []bankOption{b}, nil
+	}
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, errors.New("ZIP 文件损坏或下载不完整")
+	}
+	if len(z.File) > 20000 {
+		return nil, errors.New("仓库文件过多，请粘贴具体题库链接")
+	}
+	// Native archives include the full upstream Markdown tree or bank.json.
+	if folder == "" {
+		if b, err := inspectBank(raw, ""); err == nil {
+			return []bankOption{b}, nil
+		}
+	}
+	var options []bankOption
+	var total uint64
+	var checked, archives int
+	for _, f := range z.File {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if f.FileInfo().IsDir() || !cleanPath(f.Name) {
+			continue
+		}
+		name := f.Name
+		if _, rel, ok := strings.Cut(name, "/"); ok {
+			name = rel
+		}
+		if folder != "" && !strings.HasPrefix(name, folder+"/") {
+			continue
+		}
+		ext := strings.ToLower(path.Ext(name))
+		if ext != ".json" && ext != ".zip" {
+			continue
+		}
+		if ext == ".zip" {
+			archives++
+		}
+		checked++
+		if checked > 512 || archives > 16 || f.UncompressedSize64 > maxRemote-total {
+			return nil, errors.New("候选文件过多或过大，请粘贴具体题库的文件链接")
+		}
+		total += f.UncompressedSize64
+		r, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(r, int64(f.UncompressedSize64)+1))
+		r.Close()
+		if err != nil {
+			return nil, fmt.Errorf("无法读取 %s", name)
+		}
+		if ext == ".json" && !bytes.Contains(data, []byte(`"questions"`)) {
+			continue
+		}
+		if b, err := inspectBank(data, name); err == nil {
+			options = append(options, b)
+		}
+	}
+	if len(options) == 0 {
+		return nil, noBank
+	}
+	return options, nil
+}
+
+type fetchFunc func(context.Context, remoteLink, int64) ([]byte, error)
+
+var noBank = errors.New("没有找到可用题库。请提供晴题 JSON、带图行测 ZIP 或原版行测仓库。")
+
+// Some Gitee repositories serve an HTML download page instead of a ZIP.
+// Resolve candidate paths from the public tree, never from arbitrary response URLs.
+func giteeOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bankOption, error) {
+	endpoint := url.URL{Scheme: "https", Host: "gitee.com", Path: "/api/v5/repos/" + link.giteeRepo + "/git/trees/" + link.giteeRef, RawQuery: "recursive=1"}
+	raw, err := fetch(ctx, remoteLink{download: endpoint.String()}, 4<<20)
+	if err != nil {
+		return nil, err
+	}
+	var tree struct {
+		Tree []struct {
+			Path, Type string
+			Size       int64
+		}
+		Truncated bool
+	}
+	if json.Unmarshal(raw, &tree) != nil || tree.Tree == nil || tree.Truncated {
+		return nil, errors.New("Gitee 未返回完整目录，请直接粘贴题库文件的链接")
+	}
+	var paths []string
+	var expected int64
+	for _, entry := range tree.Tree {
+		if entry.Type != "blob" || !cleanPath(entry.Path) || (link.folder != "" && !strings.HasPrefix(entry.Path, link.folder+"/")) {
+			continue
+		}
+		ext := strings.ToLower(path.Ext(entry.Path))
+		if ext != ".json" && ext != ".zip" {
+			continue
+		}
+		if len(paths) >= 24 || entry.Size < 0 || entry.Size > maxRemote-expected {
+			return nil, errors.New("Gitee 目录较大，请直接粘贴题库文件的链接")
+		}
+		paths = append(paths, entry.Path)
+		expected += entry.Size
+	}
+	var opts []bankOption
+	remaining := int64(maxRemote)
+	for _, name := range paths {
+		u := url.URL{Scheme: "https", Host: "gitee.com", Path: "/" + link.giteeRepo + "/raw/" + link.giteeRef + "/" + name}
+		data, err := fetch(ctx, remoteLink{download: u.String()}, remaining)
+		if err != nil {
+			return nil, fmt.Errorf("Gitee 文件 %s 下载失败：%w", name, err)
+		}
+		remaining -= int64(len(data))
+		if b, err := inspectBank(data, name); err == nil {
+			opts = append(opts, b)
+		}
+	}
+	if len(opts) == 0 {
+		return nil, noBank
+	}
+	return opts, nil
+}
+
+func fetchOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bankOption, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	data, err := fetch(ctx, link, maxRemote)
+	if link.giteeRepo != "" && ctx.Err() == nil && (err != nil || bytes.HasPrefix(bytes.TrimSpace(data), []byte("<"))) {
+		return giteeOptions(ctx, link, fetch)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return discoverBanks(ctx, data, link.folder)
+}
+
+func (s store) remoteOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bankOption, error) {
+	opts, err := fetchOptions(ctx, link, fetch)
+	if err != nil {
+		return nil, err
+	}
+	for i := range opts {
+		o := &opts[i]
+		var old []byte
+		err = s.QueryRowContext(ctx, "SELECT body FROM banks WHERE id=?", o.ID).Scan(&old)
+		if err == sql.ErrNoRows {
+			o.Status = "new"
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		o.prior = sha256.Sum256(old)
+		o.Status = "replace"
+		var b Bank
+		if json.Unmarshal(old, &b) == nil {
+			canonical, _ := json.Marshal(b)
+			if sha256.Sum256(canonical) == o.digest {
+				o.Status = "same"
+			}
+		}
+	}
+	return opts, nil
+}
+
+func (s store) installOption(o bankOption) (Bank, error) {
+	b, assets, err := decode(o.data)
+	if err != nil {
+		return Bank{}, err
+	}
+	return s.saveBank(b, assets, &o)
+}
+
+func (s store) importLink(ctx context.Context, raw, mirror, id string) (Bank, error) {
+	link, err := resolveLink(raw, mirror)
+	if err != nil {
+		return Bank{}, err
+	}
+	opts, err := s.remoteOptions(ctx, link, downloadBank)
+	if err != nil {
+		return Bank{}, err
+	}
+	var ids []string
+	var chosen *bankOption
+	for i := range opts {
+		ids = append(ids, opts[i].ID)
+		if opts[i].ID == id || (id == "" && len(opts) == 1) {
+			if chosen != nil {
+				return Bank{}, errors.New("题库 ID 重复，请使用具体文件链接")
+			}
+			chosen = &opts[i]
+		}
+	}
+	if chosen == nil {
+		return Bank{}, fmt.Errorf("请用 -bank-id 选择题库：%s", strings.Join(ids, ", "))
+	}
+	return s.installOption(*chosen)
+}
+
+type remotePreview struct {
+	Token   string       `json:"token"`
+	Choices []bankOption `json:"choices"`
+	link    remoteLink
+}
+
+// Cache only the most recent preview, and install exactly the bytes reviewed.
+func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
+	var mu sync.Mutex
+	var preview *remotePreview
+	var expiry *time.Timer
+	busy := make(chan struct{}, 1)
+	mux.HandleFunc("GET /remote/settings", func(w http.ResponseWriter, r *http.Request) {
+		var mirror string
+		s.QueryRow("SELECT v FROM preference WHERE k='github-mirror'").Scan(&mirror)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"mirror": mirror})
+	})
+	mux.HandleFunc("POST /remote/preview", func(w http.ResponseWriter, r *http.Request) {
+		var input struct{ URL, Mirror string }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10)).Decode(&input) != nil {
+			http.Error(w, "链接无效", 400)
+			return
+		}
+		link, err := resolveLink(input.URL, input.Mirror)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		select {
+		case busy <- struct{}{}:
+			defer func() { <-busy }()
+		default:
+			http.Error(w, "正在下载，请稍后重试", 409)
+			return
+		}
+		opts, err := s.remoteOptions(r.Context(), link, fetch)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if r.Context().Err() != nil {
+			return
+		}
+		batch := &remotePreview{Token: rand.Text(), Choices: opts, link: link}
+		mu.Lock()
+		if expiry != nil {
+			expiry.Stop()
+		}
+		preview = batch
+		token := batch.Token
+		expiry = time.AfterFunc(5*time.Minute, func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if preview != nil && preview.Token == token {
+				preview = nil
+			}
+		})
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(batch)
+	})
+	mux.HandleFunc("POST /remote/commit", func(w http.ResponseWriter, r *http.Request) {
+		var pick struct {
+			Token string
+			Index *int
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&pick) != nil || pick.Index == nil {
+			http.Error(w, "请选择题库", 400)
+			return
+		}
+		mu.Lock()
+		batch := preview
+		if batch == nil || batch.Token != pick.Token || *pick.Index < 0 || *pick.Index >= len(batch.Choices) {
+			mu.Unlock()
+			http.Error(w, "预览失效，请重新加载链接", 409)
+			return
+		}
+		expiry.Stop()
+		expiry = nil
+		preview = nil
+		mu.Unlock()
+		bank, err := s.installOption(batch.Choices[*pick.Index])
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if batch.link.github {
+			s.Exec("INSERT OR REPLACE INTO preference VALUES('github-mirror',?)", batch.link.mirror)
+		}
+		fmt.Fprint(w, bank.ID)
+	})
+}
