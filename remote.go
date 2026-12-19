@@ -120,14 +120,14 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 		}
 	}
 	if len(options) == 0 {
-		return nil, noBank
+		return nil, errNoBank
 	}
 	return options, nil
 }
 
 type fetchFunc func(context.Context, remoteLink, int64) ([]byte, error)
 
-var noBank = errors.New("没有找到可用题库。请提供知晴 JSON、带图行测 ZIP 或原版行测仓库。")
+var errNoBank = errors.New("没有找到可用题库。请提供知晴 JSON、带图行测 ZIP 或原版行测仓库。")
 
 // Some Gitee repositories serve an HTML download page instead of a ZIP.
 // Resolve candidate paths from the public tree, never from arbitrary response URLs.
@@ -177,7 +177,7 @@ func giteeOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bank
 		}
 	}
 	if len(opts) == 0 {
-		return nil, noBank
+		return nil, errNoBank
 	}
 	return opts, nil
 }

@@ -25,6 +25,7 @@ if [[ $os == windows ]]; then
   go build -trimpath -ldflags='-s -w -H=windowsgui' -o staging/go-quiz.exe .
   pwsh -NoProfile -Command '
     $ErrorActionPreference="Stop"
+    Add-Type -AssemblyName System.Drawing
     if (![Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path staging/go-quiz.exe))) { throw "Missing icon" }
     Compress-Archive -Path staging/go-quiz.exe,LICENSE,README.md -DestinationPath release/go-quiz-desktop-windows-amd64.zip'
   exit

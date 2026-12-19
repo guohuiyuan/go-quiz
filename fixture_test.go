@@ -30,7 +30,11 @@ func TestPlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	seedTest(t, s)
 	for _, bad := range []string{"{}", `{"bad":["fixture"]}`, `{"douyin":["../bad"]}`} {
 		if _, err := readJobs(strings.NewReader(bad)); err == nil {

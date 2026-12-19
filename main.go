@@ -302,8 +302,10 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer file.Close()
 		jobs, err := readJobs(file)
+		if closeErr := file.Close(); closeErr != nil {
+			log.Fatal(closeErr)
+		}
 		if err != nil {
 			log.Fatal(err)
 		}

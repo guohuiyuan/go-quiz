@@ -28,7 +28,7 @@ info=dict(CFBundleDisplayName="知晴", CFBundleName="GoQuiz", CFBundleExecutabl
 (p/"Info.plist").write_bytes(plistlib.dumps(info))
 PY
 plutil -lint "$app/Info.plist"
-lipo -verify_arch arm64 "$app/GoQuiz"
+lipo "$app/GoQuiz" -verify_arch arm64
 package() {
   local archive="$PWD/release/go-quiz-ios-$1.ipa"
   (cd "$tmp" && zip -qr "$archive" Payload)

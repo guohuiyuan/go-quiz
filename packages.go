@@ -96,7 +96,9 @@ func (s store) packagesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="zhiqing-packages.zip"`)
 	w.Header().Set("Content-Type", "application/zip")
-	w.Write(buf.Bytes())
+	if _, err = w.Write(buf.Bytes()); err != nil {
+		return
+	}
 }
 
 // Split only at paper boundaries. Each part carries its own source, original
