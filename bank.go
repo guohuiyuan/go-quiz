@@ -11,7 +11,6 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 )
 
 type Bank struct {
@@ -24,7 +23,8 @@ type Bank struct {
 type Question struct {
 	ID          string   `json:"id"`
 	Section     string   `json:"section"`
-	Level       int      `json:"level"`
+	Rating      int      `json:"rating"`
+	Level       int      `json:"level,omitempty"` // Read old JSON banks only.
 	Stem        string   `json:"stem"`
 	Options     []string `json:"options"`
 	Answer      string   `json:"answer"`
@@ -44,11 +44,16 @@ func (b Bank) validate() error {
 		return errors.New("请检查题库 id、标题、来源、许可与题目列表")
 	}
 	seen := map[string]bool{}
+	ratings := map[string]int{}
 	for i, q := range b.Questions {
 		k := q.ID + "\n" + q.Paper
-		if seen[k] || !key.MatchString(q.ID) || q.ID == "constructor" || strings.TrimSpace(q.Section) == "" || strings.TrimSpace(q.Stem) == "" || q.Level < 1 || q.Level > 8 || len(q.Options) < 2 || len(q.Options) > 8 || q.Answer == "" {
+		if seen[k] || !key.MatchString(q.ID) || q.ID == "constructor" || strings.TrimSpace(q.Section) == "" || strings.TrimSpace(q.Stem) == "" || !validRating(q.Rating) || q.Level != 0 || len(q.Options) < 2 || len(q.Options) > 8 || q.Answer == "" {
 			return fmt.Errorf("第 %d 题字段无效或编号重复 (%s)", i+1, q.ID)
 		}
+		if r, ok := ratings[q.ID]; ok && r != q.Rating {
+			return fmt.Errorf("题号 %s 跨卷难度分不一致", q.ID)
+		}
+		ratings[q.ID] = q.Rating
 		seen[k] = true
 		last := '@'
 		for _, c := range q.Answer {
@@ -101,6 +106,7 @@ func decode(data []byte) (Bank, Assets, error) {
 	if b.ID == personal || strings.Contains(strings.ToLower(b.Source), "errrc") {
 		return b, nil, errors.New("请通过上游原版 ZIP 导入行测真题")
 	}
+	upgradeQuestions(&b, nil)
 	return b, nil, b.validate()
 }
 
@@ -154,11 +160,7 @@ func parsePaper(s string) ([]Question, error) {
 			q.Stem = strings.TrimSpace(strings.ReplaceAll(q.Stem, "- （选项）[]", ""))
 			q.Options = []string{"正确", "错误"}
 		}
-		// A starting estimate for personal practice. Manual ratings take precedence.
-		q.Level = min(8, 1+utf8.RuneCountInString(q.Explanation)/130+len(q.Answer)-1)
-		if q.Material != "" || q.Section == "数量关系" {
-			q.Level = min(8, q.Level+1)
-		}
+		q.Rating = estimate(q)
 		out = append(out, q)
 	}
 	return out, nil
@@ -199,5 +201,6 @@ func xingce(dir fs.FS) (Bank, Assets, error) {
 			assets[v[1]] = img
 		}
 	}
+	b.shareEstimates()
 	return b, assets, b.validate()
 }

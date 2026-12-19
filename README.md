@@ -8,18 +8,30 @@
 
 在 [GitHub Actions](https://github.com/guohuiyuan/go-quiz/actions/workflows/build.yml) 的成功构建中下载对应平台的产物。Windows 需要 WebView2 Runtime。macOS 和 Linux 解压后可用 `chmod +x go-quiz` 赋予执行权限，二进制未签名。移动设备可用导出的独立网页，或使用两个平台的作品。当前没有 Android / iOS 原生安装包。
 
+点击首页左侧头像，可以设置本机昵称和头像（PNG、JPEG 或 WebP，最大 3 MiB）。头像、昵称和作答记录不会进入导出作品。
+
 打开后可直接练习内置的 [行测轻练、初中数学](https://github.com/guohuiyuan/go-quiz-banks)。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
 
 - 点「导入」选择晴题 JSON。同 ID 导入会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
 - 点「顺序练习」「随机练习」或「背题模式」，可限定章节、卷名、未做题、错题或收藏。单选和多选都需确认答案，最近一次答对后自动移出错题本。
-- 点「按难度组卷」选择 1–8 级的上下限、题量和时长。随机无放回抽题，考试交卷后显示成绩与逐题解析。暂存后计时继续，超时后在作答页自动交卷。记录保留最近 20 组。
-- 题库里可搜索题目并校准难度。答题页点 Lv. 也能修改。修改结果用于后续抽题与导出。
+- 点「按难度组卷」填写 800–4000 之间的难度分上下限、题量和时长。随机无放回抽题，考试交卷后显示成绩与逐题解析。暂存后计时继续，超时后在作答页自动交卷。记录保留最近 20 组。
+- 题库里可搜索题目并校准难度。可按分数升序或降序浏览。答题页点击分数也能修改。修改结果用于后续抽题与导出。
+
+## 如何按难度分练习
+
+借鉴[灵茶山艾府的科学刷题方法](https://leetcode.cn/discuss/post/3141566/ru-he-ke-xue-shua-ti-by-endlesscheng-q3yd/)，晴题把专题和随机训练放在首页。
+
+1. 先选一个专题，按分数从低到高练习。可以先把上限设为 1700，再逐渐提高。练整卷时选择原始顺序。
+2. 隔一段时间回到「分段练习」，按 ≤1700、1701–2000、>2000 随机抽题。也可以输入任意整数区间，例如 1450–1650。两个端点都计入范围，随机练习和考试在判分前隐藏章节和考点。
+3. 难度分越高，预计难度越大。800–4000 是本项目约定的题目分值范围。分数用于同一题库内选题，不能直接换算为个人水平、考试成绩或力扣竞赛分。
+
+新 JSON 题库使用 `rating`。首次启动自动迁移旧数据库，保留原题序、练习进度、笔记、错题和收藏。旧版自定义题库的 `level` 1–8 和手动修订值依次对应 1000、1150、1300、1450、1600、1800、2000、2200 分。
 
 ## 个人行测真题
 
 从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在晴题中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
 
-真题没有统一难度。初始估算以 1 为起点，每 130 个解析字符加一级，多选每多一个正确选项加一级，材料题或数量关系加一级，最高 8 级。该值只供初筛，建议根据实际体验修订。
+真题没有公开作答统计，初始分由题干和解析长度、材料、公式图片、多选等特征粗估，按 10 分取整，见 [rating.go](rating.go)。同一题号在不同试卷里共用首次出现的估分和手动校准分。
 
 **[上游条款](https://github.com/ERRRC/xingcezhenti/blob/main/LICENSE)仅允许个人非商业学习，未经许可禁止二次分发。** 本项目不包含真题，导入的该库在界面和导出服务中均禁用打包。其他题库请自行核实分发权。
 
@@ -71,4 +83,4 @@ E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可�
 
 ## 致谢和许可
 
-交互参考 [Shiroha Quiz](https://github.com/reiqr/shiroha-quiz)，桌面技术参考 [go-music-dl](https://github.com/guohuiyuan/go-music-dl)。插画和界面独立绘制。程序与内置原创题采用 [GNU AGPL v3](LICENSE)，导入内容遵循各自许可。
+网页的樱花、粉蓝色调与浮动导航参考 [astro-koharu](https://github.com/cosZone/astro-koharu)，海边列车横幅使用 ImageGen 生成。交互参考 [Shiroha Quiz](https://github.com/reiqr/shiroha-quiz)，桌面技术参考 [go-music-dl](https://github.com/guohuiyuan/go-music-dl)。程序与内置原创题采用 [GNU AGPL v3](LICENSE)，导入内容遵循各自许可。

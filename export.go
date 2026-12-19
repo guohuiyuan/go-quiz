@@ -29,8 +29,8 @@ func (s store) export(id, target string) ([]byte, error) {
 		return nil, err
 	}
 	for i, q := range b.Questions {
-		if l := ratings.Levels[q.ID]; l >= 1 && l <= 8 {
-			b.Questions[i].Level = l
+		if l := ratings.Levels[q.ID]; validRating(l) {
+			b.Questions[i].Rating = l
 		}
 	}
 	data, err := json.Marshal(b)
@@ -46,13 +46,15 @@ func (s store) export(id, target string) ([]byte, error) {
 	files, _ := fs.Glob(bundle, dir+"*")
 	if target == "bilibili" {
 		files = append(files, "LICENSE")
+	} else {
+		files = append(files, "web/spring.png")
 	}
 	for _, f := range files {
 		src, err := bundle.ReadFile(f)
 		if err != nil {
 			return nil, err
 		}
-		name := strings.TrimPrefix(f, dir)
+		name := strings.TrimPrefix(strings.TrimPrefix(f, dir), "web/")
 		if name == "bank.js" || name == "main.js" {
 			src = append(append([]byte("const packaged="), data...), append([]byte(";\n"), src...)...)
 		}

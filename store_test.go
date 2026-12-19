@@ -33,7 +33,7 @@ func TestAPI(t *testing.T) {
 	call("POST", "/state/aptitude", "{", true, 400)
 	call("POST", "/import", "{}", true, 400)
 	call("GET", "/export/errrc-xingce/douyin", "", false, 400)
-	call("POST", "/state/aptitude", `{"levels":{"q1":8},"run":{"pos":10},"history":[1],"note":"private-note"}`, true, 200)
+	call("POST", "/state/aptitude", `{"levels":{"q1":1835},"run":{"pos":10},"history":[1],"note":"private-note"}`, true, 200)
 	original := call("GET", "/bank/aptitude", "", false, 200)
 	call("POST", "/import", original, true, 200)
 	state := call("GET", "/state/aptitude", "", false, 200)
@@ -52,7 +52,7 @@ func TestAPI(t *testing.T) {
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
-		if err != nil || !bytes.Contains(data, []byte(`"level":8`)) || bytes.Contains(data, []byte("private-note")) || bytes.Contains(data, []byte("初中数学")) {
+		if err != nil || !bytes.Contains(data, []byte(`"rating":1835`)) || bytes.Contains(data, []byte("private-note")) || bytes.Contains(data, []byte("初中数学")) {
 			t.Fatal("invalid export")
 		}
 	}

@@ -15,7 +15,7 @@ def convert(src, cli, dest):
         project = root / "canvas"
         project.mkdir()
         with ZipFile(src) as z:
-            for name in ["index.html", "main.js"]:
+            for name in ["index.html", "main.js", "spring.png"]:
                 if z.getinfo(name).file_size > 64 * 1024 * 1024:
                     raise ValueError(name)
                 (project / name).write_bytes(z.read(name))
@@ -46,7 +46,7 @@ def convert(src, cli, dest):
         shutil.copy(root / "game.zip", dest)
 
 
-def artwork(out, title, svg, channel):
+def artwork(out, title, svg, spring, channel):
     from playwright.sync_api import sync_playwright
     from base64 import b64encode
 
@@ -65,8 +65,13 @@ def artwork(out, title, svg, channel):
             section{{padding-top:{h * (0.045 if w == 1200 else 0.14)}px;position:relative}}
             h1{{font-size:{min(108 if w == 1200 else 150, 920 // max(1, len(title)))}px;color:#163c82;margin:24px 0}}
             footer{{position:absolute;bottom:40px;width:100%;font-size:40px;color:#285cc3}}
+            body{{background:linear-gradient(#2e5fa854,transparent 75%),url(data:image/png;base64,{b64encode(spring).decode()}) 74% center/cover}}
+            section,h1,footer{{color:white;text-shadow:0 3px 16px #183776}}
+            footer{{background:#e486b5cc;border-radius:60px;bottom:150px;width:650px;left:215px;line-height:2.5}}
+            img{{filter:drop-shadow(0 8px 20px #6a60874d)}}
             </style><img src="data:image/svg+xml;base64,{b64encode(svg).decode()}">""")
             if file != "icon.png":
+                page.locator("img").evaluate("e=>e.style.display='none'")
                 page.evaluate(
                     """t=>{let s=document.createElement('section');s.innerText='晴 题';
                   const h=document.createElement('h1');h.textContent=t;s.append(h);document.body.append(s)}""",
@@ -98,7 +103,7 @@ def main():
             z.read("bank.js").decode().split("=", 1)[1]
         )[0]
         title = bank["title"]
-        artwork(out, title, z.read("sky.svg"), a.channel)
+        artwork(out, title, z.read("sky.svg"), z.read("spring.png"), a.channel)
     config = {
         "bilibili": {
             "title": title,

@@ -38,18 +38,23 @@ func openStore(file string) (store, error) {
 		return s, err
 	}
 	files, _ := fs.Glob(bundle, "banks/*.json")
+	defaults := map[string]map[string]Question{}
 	for _, file := range files {
 		data, _ := bundle.ReadFile(file)
 		b, _, err := decode(data)
 		if err != nil {
 			return s, err
 		}
+		defaults[b.ID] = map[string]Question{}
+		for _, q := range b.Questions {
+			defaults[b.ID][q.ID] = q
+		}
 		_, err = db.Exec("INSERT OR IGNORE INTO banks(id,title,n,body) VALUES (?,?,?,?)", b.ID, b.Title, len(b.Questions), data)
 		if err != nil {
 			return s, err
 		}
 	}
-	return s, nil
+	return s, s.migrateRatings(defaults)
 }
 func (s store) install(data []byte) (Bank, error) {
 	b, assets, err := decode(data)
@@ -87,6 +92,7 @@ func (s store) install(data []byte) (Bank, error) {
 
 func (s store) router(host string) http.Handler {
 	mux := http.NewServeMux()
+	s.profileRoutes(mux)
 	dir, _ := fs.Sub(bundle, "web")
 	mux.Handle("GET /", http.FileServer(http.FS(dir)))
 	mux.HandleFunc("GET /banks", func(w http.ResponseWriter, r *http.Request) {

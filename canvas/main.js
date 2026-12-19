@@ -9,6 +9,13 @@ if (typeof dy !== "undefined") {
 const canvas = document.createElement("canvas");
 document.body.appendChild(canvas);
 const ctx = canvas.getContext("2d");
+const spring = new Image();
+let painted = false;
+spring.onload = () => {
+  painted = true;
+  if (width) draw();
+};
+spring.src = "spring.png";
 let width,
   height,
   left,
@@ -28,15 +35,15 @@ let pool = [],
   band = 0,
   info = false;
 const bands = [
-  [1, 8, "全部"],
-  [1, 2, "基础"],
-  [3, 5, "进阶"],
-  [6, 8, "挑战"],
+  [800, 4000, "全部"],
+  [800, 1700, "≤1700"],
+  [1701, 2000, "1701–2000"],
+  [2001, 4000, ">2000"],
 ].filter(([lo, hi]) =>
-  packaged.questions.some((q) => q.level >= lo && q.level <= hi),
+  packaged.questions.some((q) => q.rating >= lo && q.rating <= hi),
 );
-const blue = "#396fee",
-  ink = "#1d3967",
+const blue = "#7680cf",
+  ink = "#423c62",
   gray = "#536f99",
   green = "#078264",
   red = "#c44269";
@@ -44,7 +51,8 @@ function reset() {
   const [lo, hi] = bands[band],
     seen = new Set();
   pool = packaged.questions.filter(
-    (q) => q.level >= lo && q.level <= hi && !seen.has(q.id) && seen.add(q.id),
+    (q) =>
+      q.rating >= lo && q.rating <= hi && !seen.has(q.id) && seen.add(q.id),
   );
   for (let i = pool.length - 1; i > 0; i--) {
     let j = Math.floor(Math.random() * (i + 1));
@@ -118,9 +126,10 @@ function para(s, x, y, w, size, color) {
 }
 function button(x, y, w, h, label, fn, on = true) {
   box(x, y, w, h, on ? blue : "#ffffff");
+  ctx.font = "bold 15px sans-serif";
   text(
     label,
-    x + (w - label.length * 15) / 2,
+    x + (w - ctx.measureText(label).width) / 2,
     y + (h - 15) / 2,
     on ? "white" : blue,
     15,
@@ -129,12 +138,24 @@ function button(x, y, w, h, label, fn, on = true) {
   buttons.push({ x, y, w, h, fn });
 }
 function draw() {
-  ctx.fillStyle = "#eaf3ff";
+  ctx.fillStyle = "#f8f3fc";
   ctx.fillRect(-left / scale, 0, canvas.width / scale, height + 1);
   buttons = [];
 
   let y = topY - scroll;
-  text("晴题  /  " + packaged.title.slice(0, 10), 14, y + 8, ink, 18, true);
+  if (painted) {
+    ctx.drawImage(spring, 0, y, 360, 120);
+    ctx.fillStyle = "rgba(39,61,112,0.28)";
+    ctx.fillRect(0, y, 360, 120);
+  }
+  text(
+    "晴题  /  " + packaged.title.slice(0, 10),
+    14,
+    y + 12,
+    painted ? "#ffffff" : ink,
+    18,
+    true,
+  );
   button(
     275,
     y,
@@ -147,7 +168,7 @@ function draw() {
     },
     false,
   );
-  y += 50;
+  y += 132;
   if (info) {
     y = para(
       packaged.title +
@@ -192,12 +213,13 @@ function draw() {
         1 +
         " / " +
         pool.length +
-        "    Lv." +
-        q.level +
+        "    " +
+        q.rating +
+        " 分" +
         "   " +
         (q.answer.length > 1 ? "多选" : "单选") +
         " · " +
-        q.section.slice(0, 7),
+        (checked ? q.section.slice(0, 5) : "随机练习"),
       15,
       y,
       gray,
@@ -205,7 +227,7 @@ function draw() {
     );
     text("答对 " + right, 287, y, blue, 14, true);
     y += 25;
-    box(15, y, 330, 6, "#d3e4ff");
+    box(15, y, 330, 6, "#f4cce6");
     box(15, y, (330 * (pos + 1)) / pool.length, 6, blue);
     y += 20;
     if (q.material) y = para(q.material, 15, y, 330, 15, gray) + 10;
@@ -279,7 +301,7 @@ function draw() {
     );
     y += 65;
   }
-  ctx.fillStyle = "#eaf3ff";
+  ctx.fillStyle = "#f8f3fc";
   ctx.fillRect(0, 0, width, topY - 5);
   ctx.fillRect(0, bottom, width, height - bottom);
   limit = Math.max(0, y + scroll - bottom);

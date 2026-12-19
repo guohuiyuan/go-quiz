@@ -7,7 +7,6 @@
     {
       "id": "q1",
       "section": "代数",
-      "level": 1,
       "stem": "若 x + 7 = 12，则 x 等于多少？",
       "options": [
         "3",
@@ -16,12 +15,12 @@
         "6"
       ],
       "answer": "C",
-      "explanation": "等式两边同时减去 7，得到 x = 5。"
+      "explanation": "等式两边同时减去 7，得到 x = 5。",
+      "rating": 860
     },
     {
       "id": "q2",
       "section": "代数",
-      "level": 2,
       "stem": "化简 3(a − 2) + 2a。",
       "options": [
         "5a − 6",
@@ -30,12 +29,12 @@
         "6a"
       ],
       "answer": "A",
-      "explanation": "先去括号，再合并同类项。"
+      "explanation": "先去括号，再合并同类项。",
+      "rating": 1010
     },
     {
       "id": "q3",
       "section": "代数",
-      "level": 3,
       "stem": "方程 x² − 5x + 6 = 0 的根有哪些？",
       "options": [
         "1",
@@ -44,12 +43,12 @@
         "6"
       ],
       "answer": "BC",
-      "explanation": "分解为 (x − 2)(x − 3) = 0，根为 2 和 3。"
+      "explanation": "分解为 (x − 2)(x − 3) = 0，根为 2 和 3。",
+      "rating": 1230
     },
     {
       "id": "q4",
       "section": "代数",
-      "level": 4,
       "stem": "函数 y = (x − 3)² + 2 的最小值是多少？",
       "options": [
         "0",
@@ -58,12 +57,12 @@
         "3"
       ],
       "answer": "C",
-      "explanation": "平方项非负，x = 3 时取到最小值 2。"
+      "explanation": "平方项非负，x = 3 时取到最小值 2。",
+      "rating": 1340
     },
     {
       "id": "q5",
       "section": "几何",
-      "level": 1,
       "stem": "三角形的两个内角为 30° 和 70°，第三个内角是多少？",
       "options": [
         "60°",
@@ -72,12 +71,12 @@
         "90°"
       ],
       "answer": "C",
-      "explanation": "三角形内角和是 180°，减去已知两角得 80°。"
+      "explanation": "三角形内角和是 180°，减去已知两角得 80°。",
+      "rating": 910
     },
     {
       "id": "q6",
       "section": "几何",
-      "level": 2,
       "stem": "直角三角形两直角边长分别为 6 和 8，斜边长为多少？",
       "options": [
         "10",
@@ -86,12 +85,12 @@
         "16"
       ],
       "answer": "A",
-      "explanation": "由勾股定理，斜边长为 √(36 + 64) = 10。"
+      "explanation": "由勾股定理，斜边长为 √(36 + 64) = 10。",
+      "rating": 1020
     },
     {
       "id": "q7",
       "section": "几何",
-      "level": 3,
       "stem": "两相似三角形的周长比是 2∶3，面积比是多少？",
       "options": [
         "2∶3",
@@ -100,12 +99,12 @@
         "3∶2"
       ],
       "answer": "B",
-      "explanation": "相似比等于周长比，面积比是相似比的平方。"
+      "explanation": "相似比等于周长比，面积比是相似比的平方。",
+      "rating": 1250
     },
     {
       "id": "q8",
       "section": "几何",
-      "level": 5,
       "stem": "圆中一条长为 16 的弦到圆心的距离为 6，圆的半径是多少？",
       "options": [
         "8",
@@ -114,7 +113,8 @@
         "12"
       ],
       "answer": "C",
-      "explanation": "垂径定理给出半弦长 8，半径为 √(8² + 6²) = 10。"
+      "explanation": "垂径定理给出半弦长 8，半径为 √(8² + 6²) = 10。",
+      "rating": 1410
     }
   ]
 }

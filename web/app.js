@@ -99,7 +99,7 @@ let bank,
   page = 0,
   review;
 const personal = () => bank.id === "errrc-xingce";
-const level = (q) => state.levels[q.id] || q.level;
+const level = (q) => state.levels[q.id] || q.rating;
 const unique = (qs) => {
   let ids = new Set();
   return qs.filter((q) => !ids.has(q.id) && ids.add(q.id));
@@ -145,7 +145,17 @@ async function load(id) {
     try {
       saved = JSON.parse(localStorage.getItem(key())) || {};
     } catch {}
-  } else saved = await request("/state/" + bank.id);
+  } else {
+    saved = await request("/state/" + bank.id);
+    nickname = (await (await fetch("/nickname")).text()) || "我的学习";
+  }
+  if (solo && saved.levels)
+    for (const [id, old] of Object.entries(saved.levels)) {
+      if (old >= 1 && old <= 8)
+        saved.levels[id] = [0, 1000, 1150, 1300, 1450, 1600, 1800, 2000, 2200][
+          old
+        ];
+    }
   state = {
     history: [],
     ...saved,
@@ -158,6 +168,8 @@ async function load(id) {
   render("home");
 }
 function head() {
+  document.body.classList.toggle("landing", view === "home");
+  updateBar();
   $("header").innerHTML =
     `<div><button class="brand" data-action="home"><span class="logo">${icon("book")}</span>晴题</button><nav>${Object.entries(
       nav,
@@ -186,15 +198,46 @@ function render(v) {
 function stats(list) {
   return `<div class="stats">${list.map(([n, t]) => `<div><b>${n}</b><small>${t}</small></div>`).join("")}</div>`;
 }
+let nickname = "我的学习",
+  avatarVersion = 0;
+function petals() {
+  return `<div class="petals" aria-hidden="true">${Array.from({ length: 15 }, (_, i) => `<i style="left:${(i * 47) % 100}%;animation-duration:${8 + (i % 6)}s;animation-delay:-${i * 1.31}s"></i>`).join("")}</div>`;
+}
+const avatar = () =>
+  `<img class="portrait ${nickname === "我的学习" ? "default" : ""}" alt="头像" src="${solo ? "sky.svg" : "/avatar?v=" + avatarVersion}">`;
 function home() {
   const practiced = all.filter((q) => progress(q).n).length,
-    pct = Math.round((practiced / all.length) * 100);
+    pct = Math.round((100 * practiced) / all.length);
   const n = all.reduce((a, q) => a + (progress(q).n || 0), 0),
     correct = all.reduce((a, q) => a + (progress(q).ok || 0), 0);
-  main.innerHTML = `<section class="hero"><div class="row eyebrow">${icon("book")} ${personal() ? "个人真题" : "今日练习"}　/　${all.length} 题</div><h1>${esc(bank.title)}</h1><p>${current() ? `上次练到第 ${current().pos + 1} 题，共 ${current().ids.length} 题` : "每天练一组，积累每一点进步。"}</p>${btn(current() ? "resume" : "setup:random", (current() ? "继续上次练习" : "开始练习") + icon("arrow"), "primary")}</section>
- <div class="grid"><div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", "按难度组卷", "on compact", "settings")}</div><div class="modes">${Object.entries(
-   modes,
- )
+  const list = sections()
+    .map((s, i) => {
+      const qs = all.filter((q) => q.section === s),
+        done = qs.filter((q) => progress(q).n).length;
+      return btn(
+        "section:" + i,
+        `<span class="index">${String(i + 1).padStart(2, "0")}</span><span class="chapter-name">${esc(s)}</span><span class="bar"><i style="width:${(100 * done) / qs.length}%"></i></span><small>${done} / ${qs.length}</small>${icon("arrow")}`,
+        "chapter",
+      );
+    })
+    .join("");
+  main.innerHTML = `<section class="hero">${petals()}<h1>${esc(bank.title)}</h1>
+ <p>${current() ? `上次练到第 ${current().pos + 1} 题，共 ${current().ids.length} 题` : `${sections().length} 个章节　·　${all.length} 道题目`}</p>
+ ${btn(current() ? "resume" : "setup:random", (current() ? "继续练习" : "开始练习") + icon("arrow"), "primary")}
+ <svg class="waves" viewBox="0 0 1200 65" preserveAspectRatio="none"><path opacity=".42" d="M0 13Q270 -20 620 27T1200 7V66H0Z"/><path opacity=".6" d="M0 14Q340 78 730 22T1200 27V66H0Z"/><path d="M0 29Q300 0 600 37T1200 26V66H0Z"/></svg></section>
+ <div class="journal"><aside class="stack"><section class="box profile">
+ <div class="identity">${solo ? avatar() : btn("profile", avatar(), "edit")}<div class="bio"><h2>${esc(nickname)}</h2><small>${personal() ? "真题自习室" : "晴题自习室"}</small></div></div>
+ ${stats([
+   [practiced, "已练习"],
+   [subset("wrong").length, "错题"],
+   [subset("fav").length, "收藏"],
+ ])}
+ <div class="progress"><div class="split"><small>题库进度</small><b>${pct}%</b></div><div class="bar"><i style="width:${pct}%"></i></div>
+ <div class="split"><small>正确率　${n ? Math.round((correct * 100) / n) + "%" : "—"}</small>${btn("history", "学习记录", "flat compact")}</div></div>
+ <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>
+ </section></aside>
+ <div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", "按难度组卷", "on compact", "settings")}</div>
+ <div class="modes">${Object.entries(modes)
    .map(([k, [t, d]]) =>
      btn(
        "setup:" + k,
@@ -202,33 +245,40 @@ function home() {
      ),
    )
    .join("")}</div></section>
- <section class="box"><div class="split"><h2>专项练习</h2><small>${sections().length} 个章节</small></div><div class="row wrap">${sections()
-   .map((s, i) =>
-     btn(
-       "section:" + i,
-       esc(s) +
-         " <small>" +
-         all.filter((q) => q.section === s).length +
-         "</small>",
-       "compact",
-     ),
-   )
-   .join("")}</div></section></div>
- <aside class="stack"><section class="box"><div class="split"><h2>学习进度</h2>${btn("history", "查看记录", "flat compact")}</div><div class="row" style="gap:20px"><div class="ring" style="--pct:${pct}%"><b>${pct}%</b></div><div><h2>${practiced} <small>/ ${all.length} 题</small></h2><small>已练习 · 剩余 ${all.length - practiced} 题</small></div></div><hr>${stats(
-   [
-     [n ? Math.round((correct * 100) / n) + "%" : "—", "正确率"],
-     [subset("wrong").length, "错题"],
-     [subset("fav").length, "收藏"],
-   ],
- )}</section>
- <section class="box"><div class="split"><h2>当前题库</h2>${btn("banks", "管理", "flat compact")}</div>${solo ? esc(bank.title) : switcher()}<div style="margin-top:10px">${btn("about", personal() ? "个人学习限定 · 来源和条款" : "题库来源与许可", "compact flat")}</div></section></aside></div>
- <footer>晴题 · <a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a> · AGPL v3</footer>`;
+ <section class="box ladder"><div class="split"><h2>分段练习</h2><small>${personal() ? "初始分为估算值" : "按难度分随机抽题"}</small></div><div class="ranges">${ranges
+   .map(([lo, hi, label], i) => {
+     const size = all.filter((q) => level(q) >= lo && level(q) <= hi).length;
+     return `<button data-action="range:${i}" ${size ? "" : "disabled"}>${label}<small>${size} 题</small></button>`;
+   })
+   .join("")}</div></section>
+ <section class="box chapters"><div class="split"><h2>专题训练</h2><small>按难度从低到高</small></div>${list}</section>
+ </div></div>
+ <footer>晴题　·　<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>　·　AGPL v3</footer>`;
 }
+const ranges = [
+  [800, 1700, "≤ 1700"],
+  [1701, 2000, "1701–2000"],
+  [2001, 4000, "> 2000"],
+];
+function scoreInput(id, label, value) {
+  return `<label>${label}<input id="${id}" type="number" min="800" max="4000" step="1" inputmode="numeric" required value="${value}"></label>`;
+}
+function scoreTag(q) {
+  const r = level(q);
+  return `<span class="score band${r <= 1300 ? 1 : r <= 1700 ? 2 : r <= 2000 ? 3 : 4}" title="${state.levels[q.id] ? "手动校准" : personal() ? "估算难度分" : "题库难度分"}">${r} 分</span>`;
+}
+function updateBar() {
+  document.body.classList.toggle("floating", window.scrollY > 90);
+}
+window.addEventListener("scroll", updateBar, { passive: true });
 function switcher() {
   return select(
     "switch",
     "",
-    banks.map((b) => [b.id, b.title + " · " + b.n + " 题"]),
+    banks.map((b) => [
+      b.id,
+      b.title + " · " + b.n + (b.id === "errrc-xingce" ? " 卷内题次" : " 题"),
+    ]),
     bank.id,
   );
 }
@@ -238,8 +288,13 @@ function sections() {
 function options(list) {
   return [["", "全部"], ...list.map((v) => [v, v])];
 }
-const levels = Array.from({ length: 8 }, (_, i) => [i + 1, "Lv. " + (i + 1)]);
-function setup(mode, section = "", source = "all") {
+function setup(
+  mode,
+  section = "",
+  source = "all",
+  range = [800, 4000],
+  ascending = false,
+) {
   const papers = [
     ...new Set(
       items()
@@ -251,7 +306,8 @@ function setup(mode, section = "", source = "all") {
     modes[mode][0],
     `<div class="stack">${select("section", "章节", options(sections()), section)}
  ${papers.length ? select("paper", "试卷", options(papers), "") : ""}
- <div class="fields">${select("min", "最低难度", levels, 1)}${select("max", "最高难度", levels, 8)}</div>
+ <div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
+ <div class="fields">${scoreInput("min", "最低难度分", range[0])}${scoreInput("max", "最高难度分", range[1])}</div>
  ${select(
    "scope",
    "出题范围",
@@ -264,21 +320,57 @@ function setup(mode, section = "", source = "all") {
    source,
  )}
  <div class="fields"><label>题量<input id="count" type="number" min="1" value="10" required></label>${mode === "exam" ? '<label>时间（分钟）<input id="minutes" type="number" min="1" max="300" value="15" required></label>' : ""}</div>
+ ${
+   mode === "book" || mode === "study"
+     ? select(
+         "order",
+         "出题顺序",
+         [
+           ["original", "原始顺序"],
+           ["asc", "难度从低到高"],
+         ],
+         ascending ? "asc" : "original",
+       )
+     : ""
+ }
  <small id="matched"></small>${current() ? '<small class="wrong">开始新练习将替换未完成的练习。</small>' : ""}</div>${btn("start:" + mode, mode === "exam" ? "开始考试" : "开始作答", "primary")}`,
   );
+  let wanted = 10;
+  $("#count").oninput = () => (wanted = Number($("#count").value) || 10);
   function adjust() {
-    const n = candidates().length;
-    $("#matched").textContent =
-      `匹配 ${n} 题 · ${personal() ? "难度为估算值，可逐题修改" : "难度从 1 到 8 递增"}`;
+    const lo = $("#min"),
+      hi = $("#max"),
+      bad = !lo.validity.valid || !hi.validity.valid;
+    const n = bad ? 0 : candidates().length;
+    $("#matched").textContent = bad
+      ? "请输入 800–4000 的整数"
+      : +lo.value > +hi.value
+        ? "最低分不能高于最高分"
+        : `匹配 ${n} 题 · ${personal() ? "初始分为估算值，可逐题校准" : "难度分范围 800–4000"}`;
     $("#count").max = n;
-    $("#count").value = Math.min(+$("#count").value || 10, n);
+    $("#count").value = Math.min(wanted, n);
     modal.querySelector(".primary").disabled = !n;
+    for (const el of modal.querySelectorAll("[data-low]"))
+      el.classList.toggle(
+        "on",
+        el.dataset.low === lo.value && el.dataset.high === hi.value,
+      );
   }
-  modal.querySelectorAll("select").forEach((e) => (e.onchange = adjust));
+  for (const el of modal.querySelectorAll("[data-low]"))
+    el.onclick = () => {
+      $("#min").value = el.dataset.low;
+      $("#max").value = el.dataset.high;
+      adjust();
+    };
+  modal
+    .querySelectorAll("select,#min,#max")
+    .forEach((el) => (el.oninput = adjust));
   adjust();
 }
 function candidates() {
-  const p = $("#paper")?.value,
+  const lo = +$("#min").value,
+    hi = +$("#max").value,
+    p = $("#paper")?.value,
     s = $("#section").value,
     scope = $("#scope").value;
   return unique(
@@ -286,8 +378,8 @@ function candidates() {
       (q) =>
         (!p || q.paper === p) &&
         (!s || q.section === s) &&
-        level(q) >= +$("#min").value &&
-        level(q) <= +$("#max").value &&
+        level(q) >= lo &&
+        level(q) <= hi &&
         (scope === "all" ||
           (scope === "new" ? !progress(q).n : progress(q)[scope])),
     ),
@@ -297,6 +389,7 @@ function start(mode) {
   if ([...modal.querySelectorAll("input")].some((e) => !e.reportValidity()))
     return;
   let qs = candidates();
+  if ($("#order")?.value === "asc") qs.sort((a, b) => level(a) - level(b));
   if (mode === "random" || mode === "exam")
     for (let i = qs.length - 1; i > 0; i--) {
       let j = Math.floor(Math.random() * (i + 1));
@@ -374,7 +467,7 @@ function question() {
     last = pos === ids.length - 1;
   main.innerHTML = `<div class="stack article"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${modes[mode][0]}　${pos + 1} / ${ids.length}</b>${btn("card", exam ? '<span id="time"></span> 答题卡' : "答题卡", "compact")}</div>
  <div class="bar"><i style="width:${(100 * (pos + 1)) / ids.length}%"></i></div><div class="box stack">
- <div class="split"><div class="row wrap"><span class="badge">${multi ? "多选" : q.options.length === 2 ? "判断" : "单选"}</span>${btn("rate", "Lv. " + level(q), "compact")}<small>${esc(q.section)} ${esc(q.topic)}</small></div>${btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
+ <div class="split"><div class="row wrap"><span class="badge">${multi ? "多选" : q.options.length === 2 ? "判断" : "单选"}</span>${btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + esc(q.topic)}</small></div>${btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
  ${q.paper ? `<small>${esc(q.paper)} · ${esc(q.id)}</small>` : ""}
  ${q.material ? `<details open><summary>阅读材料</summary><div class="text note">${rich(q.material)}</div></details>` : ""}
  <div class="text stem">${rich(q.stem)}</div>
@@ -424,20 +517,32 @@ function library() {
   main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view]} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
  ${view === "banks" && !solo ? switcher() : ""}
  ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
- <input type="search" id="query" value="${esc(query)}" placeholder="搜索题干、题号或章节"><div id="results" class="list"></div></section>`;
+ <div class="searchbar"><input type="search" id="query" value="${esc(query)}" placeholder="搜索题干、题号或章节">${select(
+   "sort",
+   "",
+   [
+     ["orig", "原始顺序"],
+     ["asc", "难度升序"],
+     ["desc", "难度降序"],
+   ],
+   "orig",
+ )}</div><div id="results" class="list"></div></section>`;
   results();
 }
 function results() {
   const qs = subset(view).filter((q) =>
     (q.stem + q.section + q.id + q.topic).includes(query),
   );
+  const order = $("#sort").value;
+  if (order !== "orig")
+    qs.sort((a, b) => (level(a) - level(b)) * (order === "asc" ? 1 : -1));
   $("#results").innerHTML =
     qs
       .slice(page * 20, page * 20 + 20)
       .map((q) =>
         btn(
           "detail:" + positions.get(q),
-          `<span class="badge">Lv.${level(q)}</span><span class="ellipsis">${esc(q.stem)}</span>`,
+          `<span class="ellipsis">${esc(q.stem)}</span>${scoreTag(q)}`,
         ),
       )
       .join("") || "<small>暂无题目</small>";
@@ -493,10 +598,30 @@ async function act(action) {
       `<p>仅包含当前题库及修订难度，发布前请确认题目可分发。</p><div class="stack"><a class="btn" download href="/export/${bank.id}/bilibili">B 站 Toy · 网页 ZIP</a><a class="btn" download href="/export/${bank.id}/douyin">抖音小站 · Canvas 源码 ZIP</a><small>抖音源码需用仓库 scripts/pack.py 调用官方 CLI 转换后投稿。</small></div>`,
     );
   }
+  if (a === "profile" && !solo)
+    return popup(
+      "个人资料",
+      `<div class="stack"><label>昵称<input maxlength="24" id="nickname" required value="${esc(nickname)}"></label><label>更换头像<input type="file" id="portraitFile" accept="image/png,image/jpeg,image/webp"></label><small>只保存在本机，不随题库导出。</small></div>${btn("saveProfile", "保存", "primary")}`,
+    );
+  if (a === "saveProfile" && !solo) {
+    const name = $("#nickname").value.trim(),
+      f = $("#portraitFile").files[0];
+    if (!name) return toast("请填写昵称");
+    if (f) {
+      await request("/avatar", f);
+      avatarVersion++;
+    }
+    await request("/nickname", name);
+    nickname = name;
+    modal.close();
+    return render("home");
+  }
+  if (a === "range") return setup("random", "", "all", ranges[x]);
   if (a === "setup") return setup(x);
   if (a === "practice")
     return setup("book", "", view === "banks" ? "all" : view);
-  if (a === "section") return setup("book", sections()[x]);
+  if (a === "section")
+    return setup("book", sections()[x], "all", [800, 4000], true);
   if (a === "start") return start(x);
   if (a === "resume") return render("run");
   if (a === "report") return render("report");
@@ -514,16 +639,17 @@ async function act(action) {
     const item = items()[x];
     return popup(
       esc(item.section),
-      `<div class="stack">${item.material ? `<div class="text note">${rich(item.material)}</div>` : ""}<div class="text">${rich(item.stem)}</div>${item.options.map((o, i) => `<div class="text">${"ABCDEFGH"[i]}. ${rich(o)}</div>`).join("")}<details><summary>查看答案与解析</summary><div class="text">${esc(item.answer)}\n${rich(item.explanation)}</div></details>${select("rating", "难度", levels, level(item))}${btn("update:" + x, "保存难度", "primary")}</div>`,
+      `<div class="stack">${item.material ? `<div class="text note">${rich(item.material)}</div>` : ""}<div class="text">${rich(item.stem)}</div>${item.options.map((o, i) => `<div class="text">${"ABCDEFGH"[i]}. ${rich(o)}</div>`).join("")}<details><summary>查看答案与解析</summary><div class="text">${esc(item.answer)}\n${rich(item.explanation)}</div></details>${scoreInput("rating", "难度分 · 800–4000", level(item))}${btn("update:" + x, "保存难度", "primary")}</div>`,
     );
   }
   if (a === "rate")
     return popup(
       "修改难度",
-      select("rating", "从入门到挑战", levels, level(q)) +
+      scoreInput("rating", "难度分 · 800–4000", level(q)) +
         btn("update:" + r.ids[r.pos], "保存难度", "primary"),
     );
   if (a === "update") {
+    if (!$("#rating").reportValidity()) return;
     state.levels[items()[x].id] = +$("#rating").value;
     modal.close();
     save();
@@ -570,7 +696,7 @@ async function act(action) {
   render("run");
 }
 document.addEventListener("click", (e) => {
-  if (e.target.tagName === "IMG") {
+  if (e.target.tagName === "IMG" && !e.target.closest(".edit")) {
     popup(
       "查看图片",
       `<img style="width:100%;background:white" src="${esc(e.target.src)}">`,
@@ -581,6 +707,10 @@ document.addEventListener("click", (e) => {
   if (b) act(b.dataset.action).catch((e) => toast(e.message));
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "sort") {
+    page = 0;
+    results();
+  }
   if (e.target.id === "switch")
     load(e.target.value).catch((e) => toast(e.message));
 });
