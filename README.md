@@ -182,10 +182,14 @@ docker run --rm -p 127.0.0.1:8080:8080 -v go-quiz-data:/data go-quiz
 ```sh
 go test ./...
 go vet ./...
+golangci-lint run --build-tags=server ./...
+golangci-lint run --build-tags=server,bundled ./...
 go build -o quiz-test .
 python tests/e2e.py ./quiz-test
 python tests/practice.py ./quiz-test
 ```
+
+推送与 PR 通过 golangci-lint v2.12.2 全量检查服务端和 Windows 桌面端，各覆盖默认空库与 `bundled` 模式。Windows 本地可另运行 `golangci-lint run ./...` 和 `golangci-lint run --build-tags=bundled ./...`。
 
 E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可选设 `XINGCE_ZIP` 为上述版本的本地 ZIP，额外检查真实数据与图片。测试使用临时数据库。排行榜测试通过模拟 SDK 检查提交值、去重和限流提示，不向线上榜单写入数据。
 

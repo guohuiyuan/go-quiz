@@ -15,11 +15,7 @@ func TestReleaseStartsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	defer closeTest(t, s)
 	if err = s.seed(); err != nil {
 		t.Fatal(err)
 	}

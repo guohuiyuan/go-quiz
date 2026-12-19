@@ -27,19 +27,19 @@ func startMobile(dir string) string {
 		}
 		if err = s.seed(); err != nil {
 			log.Print(err)
-			s.Close()
+			closeAndLog(s)
 			return
 		}
 		l, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			log.Print(err)
-			s.Close()
+			closeAndLog(s)
 			return
 		}
 		host := l.Addr().String()
 		mobileOrigin = "http://" + host + "/"
 		srv := &http.Server{Handler: s.router(host), ReadHeaderTimeout: 5 * time.Second}
-		go func() { defer s.Close(); log.Print(srv.Serve(l)) }()
+		go func() { defer closeAndLog(s); log.Print(srv.Serve(l)) }()
 	})
 	return mobileOrigin
 }

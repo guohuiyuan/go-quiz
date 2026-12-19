@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -108,7 +109,7 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 			return nil, err
 		}
 		data, err := io.ReadAll(io.LimitReader(r, int64(f.UncompressedSize64)+1))
-		r.Close()
+		err = errors.Join(err, r.Close())
 		if err != nil {
 			return nil, fmt.Errorf("无法读取 %s", name)
 		}
@@ -145,7 +146,7 @@ func giteeOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bank
 		Truncated bool
 	}
 	if json.Unmarshal(raw, &tree) != nil || tree.Tree == nil || tree.Truncated {
-		return nil, errors.New("Gitee 未返回完整目录，请直接粘贴题库文件的链接")
+		return nil, errors.New("未能从 Gitee 取得完整目录，请直接粘贴题库文件的链接")
 	}
 	var paths []string
 	var expected int64
@@ -158,7 +159,7 @@ func giteeOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bank
 			continue
 		}
 		if len(paths) >= 24 || entry.Size < 0 || entry.Size > maxRemote-expected {
-			return nil, errors.New("Gitee 目录较大，请直接粘贴题库文件的链接")
+			return nil, errors.New("该 Gitee 目录较大，请直接粘贴题库文件的链接")
 		}
 		paths = append(paths, entry.Path)
 		expected += entry.Size
@@ -169,7 +170,7 @@ func giteeOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bank
 		u := url.URL{Scheme: "https", Host: "gitee.com", Path: "/" + link.giteeRepo + "/raw/" + link.giteeRef + "/" + name}
 		data, err := fetch(ctx, remoteLink{download: u.String()}, remaining)
 		if err != nil {
-			return nil, fmt.Errorf("Gitee 文件 %s 下载失败：%w", name, err)
+			return nil, fmt.Errorf("下载 Gitee 文件 %s 失败：%w", name, err)
 		}
 		remaining -= int64(len(data))
 		if b, err := inspectBank(data, name); err == nil {
@@ -316,9 +317,12 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 	busy := make(chan struct{}, 1)
 	mux.HandleFunc("GET /remote/settings", func(w http.ResponseWriter, r *http.Request) {
 		var mirror string
-		s.QueryRow("SELECT v FROM preference WHERE k='github-mirror'").Scan(&mirror)
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"mirror": mirror})
+		err := s.QueryRow("SELECT v FROM preference WHERE k='github-mirror'").Scan(&mirror)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			http.Error(w, "无法读取镜像设置", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]string{"mirror": mirror})
 	})
 	mux.HandleFunc("POST /remote/preview", func(w http.ResponseWriter, r *http.Request) {
 		var input struct{ URL, Mirror string }
@@ -335,7 +339,7 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 		case busy <- struct{}{}:
 			defer func() { <-busy }()
 		default:
-			http.Error(w, "正在下载，请稍后重试", 409)
+			http.Error(w, "正在下载，请稍后重试", http.StatusConflict)
 			return
 		}
 		opts, err := s.remoteOptions(r.Context(), link, fetch)
@@ -361,8 +365,7 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 			}
 		})
 		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(batch)
+		writeJSON(w, batch)
 	})
 	mux.HandleFunc("POST /remote/commit", func(w http.ResponseWriter, r *http.Request) {
 		var pick struct {
@@ -378,7 +381,7 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 		batch := preview
 		if batch == nil || batch.Token != pick.Token || (!pick.All && (*pick.Index < 0 || *pick.Index >= len(batch.Choices))) {
 			mu.Unlock()
-			http.Error(w, "预览失效，请重新加载链接", 409)
+			http.Error(w, "预览失效，请重新加载链接", http.StatusConflict)
 			return
 		}
 		expiry.Stop()
@@ -389,12 +392,11 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 			results := s.installAll(batch.Choices)
 			for _, res := range results {
 				if batch.link.github && res.Error == "" {
-					s.Exec("INSERT OR REPLACE INTO preference VALUES('github-mirror',?)", batch.link.mirror)
+					s.rememberMirror(batch.link.mirror)
 					break
 				}
 			}
-			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(results)
+			writeJSON(w, results)
 			return
 		}
 		bank, err := s.installOption(batch.Choices[*pick.Index])
@@ -403,8 +405,15 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 			return
 		}
 		if batch.link.github {
-			s.Exec("INSERT OR REPLACE INTO preference VALUES('github-mirror',?)", batch.link.mirror)
+			s.rememberMirror(batch.link.mirror)
 		}
-		fmt.Fprint(w, bank.ID)
+		writeBytes(w, []byte(bank.ID))
 	})
+}
+
+// The import is already committed. A preference failure must not invite a retry.
+func (s store) rememberMirror(mirror string) {
+	if _, err := s.Exec("INSERT OR REPLACE INTO preference VALUES('github-mirror',?)", mirror); err != nil {
+		log.Printf("保存镜像设置失败: %v", err)
+	}
 }

@@ -37,9 +37,12 @@ func openStore(file string) (store, error) {
  CREATE TABLE IF NOT EXISTS preference(k TEXT PRIMARY KEY, v TEXT);
  CREATE TABLE IF NOT EXISTS assets(name TEXT PRIMARY KEY,body BLOB);`)
 	if err != nil {
-		return s, err
+		return store{}, errors.Join(err, s.Close())
 	}
-	return s, s.migrateRatings(nil)
+	if err = s.migrateRatings(nil); err != nil {
+		return store{}, errors.Join(err, s.Close())
+	}
+	return s, nil
 }
 
 // Match retired factory ID/title pairs only. Keep their rows and progress in SQLite.
@@ -67,7 +70,7 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 	if err != nil {
 		return b, err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	if option != nil {
 		var old []byte
 		err = tx.QueryRow("SELECT body FROM banks WHERE id=?", b.ID).Scan(&old)
@@ -113,7 +116,7 @@ func (s store) router(host string) http.Handler {
 	mux.HandleFunc("GET /font-license", func(w http.ResponseWriter, r *http.Request) {
 		data, _ := bundle.ReadFile("fonts/OFL.txt")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Write(data)
+		writeBytes(w, data)
 	})
 	dir, _ := fs.Sub(bundle, "web")
 	mux.Handle("GET /", http.FileServer(http.FS(dir)))
@@ -124,7 +127,7 @@ func (s store) router(host string) http.Handler {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		defer rows.Close()
+		defer closeAndLog(rows)
 		list := []any{}
 		for rows.Next() {
 			var id, title string
@@ -138,8 +141,11 @@ func (s store) router(host string) http.Handler {
 			}
 			list = append(list, map[string]any{"id": id, "title": title, "n": n})
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(list)
+		if err := rows.Err(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, list)
 	})
 	for route, query := range map[string]string{"GET /bank/{id}": "SELECT body FROM banks WHERE id=?", "GET /state/{id}": "SELECT state FROM banks WHERE id=?", "GET /img/{id...}": "SELECT body FROM assets WHERE name=?"} {
 		mux.HandleFunc(route, func(w http.ResponseWriter, r *http.Request) {
@@ -157,7 +163,7 @@ func (s store) router(host string) http.Handler {
 				}
 			}
 			w.Header().Set("Content-Type", typ)
-			w.Write(buf)
+			writeBytes(w, buf)
 		})
 	}
 	mux.HandleFunc("POST /select/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -187,7 +193,7 @@ func (s store) router(host string) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		fmt.Fprint(w, b.ID)
+		writeBytes(w, []byte(b.ID))
 	})
 	mux.HandleFunc("GET /export/{id}/{target}", func(w http.ResponseWriter, r *http.Request) {
 		id, target := r.PathValue("id"), r.PathValue("target")
@@ -198,11 +204,11 @@ func (s store) router(host string) http.Handler {
 		}
 		w.Header().Set("Content-Disposition", "attachment; filename="+id+"-"+target+".zip")
 		w.Header().Set("Content-Type", "application/zip")
-		w.Write(data)
+		writeBytes(w, data)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || (r.Method == "POST" && r.Header.Get("X-Quiz") != "1") {
-			http.Error(w, "拒绝跨站访问", 403)
+			http.Error(w, "拒绝跨站访问", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
@@ -238,7 +244,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer s.Close()
+	defer closeAndLog(s)
 	if *imp == "" {
 		if err = s.seed(); err != nil {
 			log.Fatal(err)
@@ -352,6 +358,6 @@ func main() {
 		return
 	}
 	go run()
-	defer srv.Close()
+	defer closeAndLog(srv)
 	desktop(url + "?desktop=1")
 }

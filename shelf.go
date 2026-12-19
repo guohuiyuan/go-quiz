@@ -69,7 +69,7 @@ func (s store) shelf(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	defer func() { _ = rows.Close() }()
+	defer closeAndLog(rows)
 	cards := []shelfCard{}
 	for rows.Next() {
 		var card shelfCard
@@ -91,6 +91,5 @@ func (s store) shelf(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(cards)
+	writeJSON(w, cards)
 }

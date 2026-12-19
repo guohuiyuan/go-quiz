@@ -75,7 +75,7 @@ func TestGiteeTreeFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	seedTest(t, s)
 	opts, err := s.remoteOptions(context.Background(), link, fetch)
 	if err != nil || len(opts) != 1 || opts[0].ID != "other" || opts[0].Count != 3 || calls != 3 {
@@ -91,7 +91,7 @@ func TestRemotePreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	seedTest(t, s)
 	original := testData("fixture", 12)
 	newBank := bytes.Replace(original, []byte(`"fixture"`), []byte(`"new-bank"`), 1)
@@ -219,7 +219,7 @@ func TestInstallAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	seedTest(t, s)
 	raw := testData("fixture", 12)
 	makeBank := func(id string) bankOption {
@@ -256,7 +256,7 @@ func TestGiteeRootImportsNestedBanks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	seedTest(t, s)
 	link, err := resolveLink("https://gitee.com/u/banks", ghProxy)
 	if err != nil {

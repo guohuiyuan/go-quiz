@@ -5,6 +5,10 @@ on:
 permissions:
   contents: read
 jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml
+    permissions:
+      contents: read
   checks:
     runs-on: ubuntu-latest
     steps:
@@ -21,10 +25,6 @@ jobs:
       - run: go mod tidy && go generate -tags server ./...
       - run: go vet -tags server ./... && go test -tags server ./...
       - run: for file in web/*.js canvas/*.js minitool/*.js; do node --check "$file"; done
-      - uses: golangci/golangci-lint-action@v7
-        with:
-          version: v2.12.2
-          args: --build-tags=server --new-from-rev=${{ github.event.pull_request.base.sha }} ./...
       - name: Browser and offline exports
         run: |
           python3 -m pip install playwright

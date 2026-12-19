@@ -44,7 +44,7 @@ func TestConvertedBank(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	want, err := s.install(source)
 	if err != nil {
 		t.Fatal(err)

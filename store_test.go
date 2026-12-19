@@ -14,7 +14,7 @@ func TestAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	seedTest(t, s)
 	h := s.router("localhost")
 	call := func(method, url, body string, trusted bool, want int) string {
@@ -63,7 +63,7 @@ func TestAPI(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, err := io.ReadAll(f)
-		f.Close()
+		closeTest(t, f)
 		if err != nil || !bytes.Contains(data, []byte(`"rating":1835`)) || bytes.Contains(data, []byte("private-note")) || bytes.Contains(data, []byte("private-value")) {
 			t.Fatal("invalid export")
 		}

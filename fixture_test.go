@@ -5,9 +5,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
+
+func closeTest(t *testing.T, c io.Closer) {
+	t.Helper()
+	if err := c.Close(); err != nil {
+		t.Error(err)
+	}
+}
 
 func testData(id string, n int) []byte {
 	b := Bank{ID: id, Title: "测试数据" + id, Source: "test", License: "test"}
@@ -30,11 +38,7 @@ func TestPlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	defer closeTest(t, s)
 	seedTest(t, s)
 	for _, bad := range []string{"{}", `{"bad":["fixture"]}`, `{"douyin":["../bad"]}`} {
 		if _, err := readJobs(strings.NewReader(bad)); err == nil {

@@ -21,7 +21,7 @@ func TestRatingMigration(t *testing.T) {
 	if _, err = s.Exec("PRAGMA user_version=0"); err != nil {
 		t.Fatal(err)
 	}
-	s.Close()
+	closeTest(t, s)
 	for range 2 {
 		s, err = openStore(path)
 		if err != nil {
@@ -35,7 +35,7 @@ func TestRatingMigration(t *testing.T) {
 		if !strings.Contains(body, `"rating":1300`) || strings.Contains(body, `"level":`) || !strings.Contains(actual, `"one":1800`) || !strings.Contains(actual, `"fav":true`) || !strings.Contains(actual, "记得复习") || !strings.Contains(actual, `"pos":0`) {
 			t.Fatal(body, actual)
 		}
-		s.Close()
+		closeTest(t, s)
 	}
 }
 func TestRatingLimits(t *testing.T) {

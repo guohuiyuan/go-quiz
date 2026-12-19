@@ -72,7 +72,7 @@ func (s store) migrateRatings(defaults map[string]map[string]Question) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer rollback(tx)
 	var version int
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
@@ -88,7 +88,7 @@ func (s store) migrateRatings(defaults map[string]map[string]Question) error {
 	for rows.Next() {
 		var id string
 		if err = rows.Scan(&id); err != nil {
-			rows.Close()
+			closeAndLog(rows)
 			return err
 		}
 		ids = append(ids, id)
@@ -96,7 +96,9 @@ func (s store) migrateRatings(defaults map[string]map[string]Question) error {
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	rows.Close()
+	if err = rows.Close(); err != nil {
+		return err
+	}
 	for _, id := range ids {
 		var data, raw []byte
 		if err = tx.QueryRow("SELECT body,state FROM banks WHERE id=?", id).Scan(&data, &raw); err != nil {

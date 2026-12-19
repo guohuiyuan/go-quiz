@@ -117,8 +117,7 @@ func saveBooklet(name string, data []byte) (string, error) {
 		err = closeErr
 	}
 	if err != nil {
-		os.Remove(file.Name())
-		return "", err
+		return "", errors.Join(err, os.Remove(file.Name()))
 	}
 	return file.Name(), nil
 }
@@ -150,10 +149,10 @@ func (s store) pdfHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		fmt.Fprint(w, path)
+		writeBytes(w, []byte(path))
 		return
 	}
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Content-Disposition", "attachment; filename="+id+"-"+req.Layout+"-"+req.Part+ext)
-	w.Write(data)
+	writeBytes(w, data)
 }

@@ -308,21 +308,29 @@ func (b *workbook) plan(qs []Question, explain bool) error {
 }
 
 func (b *workbook) text(x, y, size float64, s string) {
-	if b.err != nil {
+	if !b.setSize(size) {
 		return
 	}
-	b.pdf.SetFontSize(size)
 	b.pdf.SetXY(x, y)
 	b.err = b.pdf.Text(s)
 }
+func (b *workbook) setSize(size float64) bool {
+	if b.err == nil {
+		b.err = b.pdf.SetFontSize(size)
+	}
+	return b.err == nil
+}
 func (b *workbook) right(y, size float64, s string) {
-	b.pdf.SetFontSize(size)
+	if !b.setSize(size) {
+		return
+	}
 	w, err := b.pdf.MeasureTextWidth(s)
 	if err != nil {
 		b.err = err
 		return
 	}
-	b.text(b.width-b.left-w, y, size, s)
+	b.pdf.SetXY(b.width-b.left-w, y)
+	b.err = b.pdf.Text(s)
 }
 func short(s string, n int) string {
 	r := []rune(strings.Join(strings.Fields(s), " "))
@@ -383,8 +391,14 @@ func (b *workbook) draw(index int, pg sheet, answers bool, peer string) {
 	if b.slots == 1 {
 		footer = short(caption, 18) + "    /    " + strconv.Itoa(index)
 	}
-	p.SetFontSize(9)
-	w, _ := p.MeasureTextWidth(footer)
+	if !b.setSize(9) {
+		return
+	}
+	w, err := p.MeasureTextWidth(footer)
+	if err != nil {
+		b.err = err
+		return
+	}
 	b.text((b.width-w)/2, b.height-22, 9, footer)
 	if b.personal {
 		b.text(b.left, b.height-22, 8, "ERRRC/xingcezhenti · 仅供个人学习")
@@ -461,7 +475,13 @@ func (b *workbook) render(answers bool) ([]byte, error) {
 		y := 122 + float64(i%count)*23
 		t := short(c.title, 28)
 		b.text(b.left, y, 11, t)
-		w, _ := p.MeasureTextWidth(t)
+		if b.err != nil {
+			return nil, b.err
+		}
+		w, err := p.MeasureTextWidth(t)
+		if err != nil {
+			return nil, err
+		}
 		p.SetLineType("dotted")
 		p.Line(b.left+w+6, y-2, b.width-b.left-32, y-2)
 		p.SetLineType("solid")

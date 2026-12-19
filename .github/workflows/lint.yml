@@ -1,0 +1,29 @@
+name: Full Go lint
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  golangci:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, tags: server }
+          - { runner: ubuntu-latest, tags: 'server,bundled' }
+          - { runner: windows-latest, tags: '' }
+          - { runner: windows-latest, tags: bundled }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.12.2
+          args: ${{ matrix.tags && format('--build-tags={0}', matrix.tags) || '' }} ./...
+      - if: contains(matrix.tags, 'bundled')
+        run: go test -tags "${{ matrix.tags }}" ./...

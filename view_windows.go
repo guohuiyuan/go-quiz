@@ -28,7 +28,10 @@ func initialSize(dpi, workWidth, workHeight uint) (uint, uint) {
 
 func desktop(url string) {
 	appID, _ := windows.UTF16PtrFromString("Guohuiyuan.GoQuiz")
-	windows.NewLazySystemDLL("shell32.dll").NewProc("SetCurrentProcessExplicitAppUserModelID").Call(uintptr(unsafe.Pointer(appID)))
+	hr, _, _ := windows.NewLazySystemDLL("shell32.dll").NewProc("SetCurrentProcessExplicitAppUserModelID").Call(uintptr(unsafe.Pointer(appID)))
+	if int32(hr) < 0 {
+		log.Printf("设置任务栏应用标识失败 (HRESULT %#x)", uint32(hr))
+	}
 	user := windows.NewLazySystemDLL("user32.dll")
 	dpi := uint(96)
 	if proc := user.NewProc("GetDpiForSystem"); proc.Find() == nil {
@@ -38,7 +41,10 @@ func desktop(url string) {
 	}
 	var work windows.Rect
 	const spiGetWorkArea = 0x0030
-	user.NewProc("SystemParametersInfoW").Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0)
+	if ok, _, err := user.NewProc("SystemParametersInfoW").Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0); ok == 0 {
+		log.Printf("读取屏幕工作区失败，使用默认窗口尺寸: %v", err)
+		work = windows.Rect{}
+	}
 	width, height := initialSize(dpi, uint(work.Right-work.Left), uint(work.Bottom-work.Top))
 	v := webview.NewWithOptions(webview.WebViewOptions{AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "知晴 · Go Quiz", Width: width, Height: height, Center: true, IconId: 1}})
 	if v == nil {
@@ -52,7 +58,8 @@ func desktop(url string) {
 			size, _, _ := user.NewProc("GetSystemMetrics").Call(metric)
 			icon, _, _ := user.NewProc("LoadImageW").Call(uintptr(module), 1, 1, size, size, 0x8000)
 			if icon != 0 {
-				user.NewProc("SendMessageW").Call(uintptr(v.Window()), 0x80, uintptr(kind), icon)
+				// WM_SETICON returns the previous icon, which may legitimately be null.
+				_, _, _ = user.NewProc("SendMessageW").Call(uintptr(v.Window()), 0x80, uintptr(kind), icon)
 			}
 		}
 	}

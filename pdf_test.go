@@ -14,7 +14,7 @@ func TestBooklet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer closeTest(t, s)
 	seedTest(t, s)
 	for name := range styles {
 		data, err := s.booklet("fixture", pdfRequest{IDs: []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, Layout: name, Part: "both", Explain: true})

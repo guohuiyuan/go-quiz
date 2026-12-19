@@ -27,11 +27,12 @@ func (s store) seedFrom(files fs.FS) error {
 		if name == "README.md" {
 			continue
 		}
-		id, ok := strings.CutSuffix(name, ".json")
-		if entry.IsDir() || !(name == personal+".zip" || ok && slug.MatchString(id) && id != personal) {
+		id, isJSON := strings.CutSuffix(name, ".json")
+		isCustom := isJSON && slug.MatchString(id) && id != personal
+		if entry.IsDir() || (name != personal+".zip" && !isCustom) {
 			return fmt.Errorf("不支持的内置文件 banks/%s，请使用 <题库ID>.json 或 %s.zip", name, personal)
 		}
-		if !ok {
+		if !isJSON {
 			id = personal
 		}
 		if err := s.seedFile(files, name, id); err != nil {

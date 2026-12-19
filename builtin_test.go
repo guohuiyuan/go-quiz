@@ -13,11 +13,7 @@ func TestOptionalBanks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	defer closeTest(t, s)
 	files := fstest.MapFS{"banks/README.md": {}}
 	if s.seedFrom(files) == nil {
 		t.Fatal("empty bundled build")

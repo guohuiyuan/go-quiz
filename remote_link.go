@@ -26,8 +26,8 @@ type remoteLink struct {
 	giteeRepo, giteeRef string
 }
 
-var badLink = errors.New("请使用 GitHub 或 Gitee 公开仓库、目录、JSON 或 ZIP 文件链接")
-var badMirror = errors.New("镜像请填写公开 HTTPS 前缀，例如 https://gh-proxy.com/")
+var errBadLink = errors.New("请使用 GitHub 或 Gitee 公开仓库、目录、JSON 或 ZIP 文件链接")
+var errBadMirror = errors.New("镜像请填写公开 HTTPS 前缀，例如 https://gh-proxy.com/")
 
 func cleanPath(p string) bool {
 	if strings.ContainsAny(p, "\\\x00\r\n") {
@@ -48,15 +48,15 @@ func mirrorPrefix(raw string) (string, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host == "" || u.Host != u.Hostname() || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
-		return "", badMirror
+		return "", errBadMirror
 	}
 	h := strings.ToLower(u.Hostname())
 	if !strings.Contains(h, ".") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".localhost") || net.ParseIP(h) != nil {
-		return "", badMirror
+		return "", errBadMirror
 	}
 	p := strings.Trim(u.Path, "/")
 	if p != "" && !cleanPath(p) {
-		return "", badMirror
+		return "", errBadMirror
 	}
 	return strings.TrimRight(u.String(), "/") + "/", nil
 }
@@ -67,7 +67,7 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 	var result remoteLink
 	raw = strings.TrimSpace(raw)
 	if len(raw) > 4096 {
-		return result, badLink
+		return result, errBadLink
 	}
 	if !strings.Contains(raw, "://") {
 		raw = "https://" + raw
@@ -78,7 +78,7 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Host != u.Hostname() {
-		return result, badLink
+		return result, errBadLink
 	}
 	host := strings.ToLower(u.Hostname())
 	switch host {
@@ -90,20 +90,20 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 		}
 	case "gitee.com", "www.gitee.com", "raw.giteeusercontent.com":
 	default:
-		return result, badLink
+		return result, errBadLink
 	}
 	p := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), "/")
 	if !cleanPath(p) {
-		return result, badLink
+		return result, errBadLink
 	}
 	parts := strings.Split(p, "/")
 	if len(parts) < 2 {
-		return result, badLink
+		return result, errBadLink
 	}
 	parts[1] = strings.TrimSuffix(parts[1], ".git")
 	base := strings.Join(parts[:2], "/")
 	if !cleanPath(base) {
-		return result, badLink
+		return result, errBadLink
 	}
 	rest := parts[2:]
 	if host == "www.github.com" || host == "www.gitee.com" {
@@ -112,17 +112,17 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 	switch {
 	case host == "raw.githubusercontent.com":
 		if len(rest) < 2 {
-			return result, badLink
+			return result, errBadLink
 		}
 	case host == "codeload.github.com":
 		if len(rest) < 2 || rest[0] != "zip" {
-			return result, badLink
+			return result, errBadLink
 		}
 	case len(rest) == 0 || rest[0] == "tree":
 		ref := "HEAD"
 		if len(rest) > 0 {
 			if len(rest) < 2 {
-				return result, badLink
+				return result, errBadLink
 			}
 			ref = rest[1]
 			result.folder = strings.Join(rest[2:], "/")
@@ -134,7 +134,7 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 		}
 	case rest[0] == "blob" || rest[0] == "raw":
 		if len(rest) < 3 {
-			return result, badLink
+			return result, errBadLink
 		}
 		if result.github {
 			host = "raw.githubusercontent.com"
@@ -145,13 +145,13 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 	case rest[0] == "archive" || rest[0] == "releases" || (rest[0] == "repository" && len(rest) > 2 && rest[1] == "archive"):
 		// Direct archive and release asset URLs already point at the bytes.
 	default:
-		return result, badLink
+		return result, errBadLink
 	}
 	if host != "codeload.github.com" {
 		switch strings.ToLower(path.Ext(p)) {
 		case ".json", ".zip":
 		default:
-			return result, badLink
+			return result, errBadLink
 		}
 	}
 	if host == "gitee.com" && strings.HasPrefix(p, base+"/repository/archive/") {
@@ -192,7 +192,7 @@ func publicAddress(address string) bool {
 func downloadBank(ctx context.Context, link remoteLink, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", link.download, nil)
 	if err != nil {
-		return nil, badLink
+		return nil, errBadLink
 	}
 	req.Header.Set("User-Agent", "GoQuiz/1.0 (public question bank import)")
 	transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -234,7 +234,7 @@ func downloadBank(ctx context.Context, link remoteLink, limit int64) ([]byte, er
 		}
 		return nil, fmt.Errorf("无法连接 %s，请检查网络或切换下载线路", req.URL.Host)
 	}
-	defer res.Body.Close()
+	defer closeAndLog(res.Body)
 	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("下载失败（HTTP %d），请检查公开权限、分支和链接", res.StatusCode)
 	}

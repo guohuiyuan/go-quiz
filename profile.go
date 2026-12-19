@@ -30,7 +30,7 @@ func (s store) profileRoutes(mux *http.ServeMux) {
 				typ = http.DetectContentType(data)
 			}
 			w.Header().Set("Content-Type", typ)
-			w.Write(data)
+			writeBytes(w, data)
 		})
 		mux.HandleFunc("POST /"+key, func(w http.ResponseWriter, r *http.Request) {
 			data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 3<<20))
