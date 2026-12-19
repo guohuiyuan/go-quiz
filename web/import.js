@@ -14,12 +14,11 @@ async function openImport() {
  </div>
  <div id="onlineForm" class="stack">
  <div id="linkFields" class="stack">
- <label>题库链接<input id="bankUrl" type="text" placeholder="粘贴 GitHub 或 Gitee 公开链接" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false"></label>
+ <label>仓库链接<input id="bankUrl" type="text" placeholder="https://github.com/guohuiyuan/go-quiz-banks" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false"></label>
  <div class="row wrap shortcuts"><small>快捷填入</small>
  <button id="officialRepo" class="compact on">晴题题库仓库</button>
- <button id="officialPaper" class="compact on">行测真题 ZIP</button>
  </div>
- <small>支持仓库、目录、晴题 JSON 文件和行测 ZIP。下次可离线练习。</small>
+ <small>粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON 或 ZIP 链接。</small>
  <div class="stack" id="mirrorSettings">
  ${select(
    "mirror",
@@ -40,7 +39,7 @@ async function openImport() {
  <button id="editLink" class="compact">修改链接</button>
  </div>
  <div id="bankPreview" class="stack" aria-live="polite" hidden></div>
- <button id="readLink" class="primary">读取题库</button>
+ <button id="readLink" class="primary">一键导入</button>
  </div>
  <div id="localForm" class="stack" hidden>
  <label>晴题 JSON 或行测 ZIP<input type="file" id="file" accept=".json,.zip"></label>
@@ -71,7 +70,8 @@ async function openImport() {
     controller?.abort();
     controller = null;
     batch = null;
-    read.textContent = "读取题库";
+    read.onclick = onRead;
+    read.textContent = "一键导入";
     preview.replaceChildren();
     preview.hidden = true;
     $("#linkFields").hidden = false;
@@ -116,40 +116,28 @@ async function openImport() {
     input.value = repo;
     reset();
   };
-  $("#officialPaper").onclick = () => {
-    input.value = repo + "/blob/main/xingce/errrc-xingce.zip";
-    reset();
-  };
   modal.addEventListener("close", () => controller?.abort(), { once: true });
-  function selected() {
-    return Number(preview.querySelector("input:checked").value);
-  }
-  function refresh() {
-    const choice = batch.choices[selected()];
-    const note = $("#choiceNote");
-    note.classList.toggle("wrong", choice.status === "replace");
-    note.textContent =
-      choice.status === "replace"
-        ? "同 ID 题库将更新，当前练习和历史试卷会清除。统计、错题、收藏、笔记和手动难度会保留。"
-        : choice.status === "same"
-          ? "题目与本地一致，保留全部练习进度。"
-          : "确认后将保存到本机。";
-    read.textContent = {
-      same: "打开题库",
-      replace: "确认更新",
-      new: "确认导入",
-    }[choice.status];
-  }
-  function showChoices() {
-    preview.innerHTML = `<b>找到 ${batch.choices.length} 个题库</b><div class="bank-options">${batch.choices
+  function showResults(items, confirm = false) {
+    const n = items.filter((item) => !item.error).length;
+    const status = {
+      new: "已导入",
+      same: "已是最新",
+      replace: "已更新",
+      failed: "导入失败",
+    };
+    const heading = confirm
+      ? "发现同 ID 题库有更新"
+      : `已导入 ${n} 个题库${n < items.length ? `，失败 ${items.length - n} 个` : ""}`;
+    preview.innerHTML = `<b>${heading}</b><div class="bank-options">${items
       .map(
-        (item, i) =>
-          `<label><input type="radio" name="candidate" value="${i}" ${i === 0 ? "checked" : ""}>
-    <span><strong>${esc(item.title)}</strong><span class="counts">${item.count} 题${item.count === item.unique ? "" : ` · 去重 ${item.unique} 题`}</span>
-    <small>${esc(item.file || item.id)}</small></span>
-    <small>${{ new: "未导入", same: "已安装", replace: "有变化" }[item.status]}</small></label>`,
+        (item) =>
+          `<div class="import-result"><span><strong>${esc(item.title)}</strong><small>${item.count} 题${item.unique && item.unique !== item.count ? ` · 去重 ${item.unique} 题` : ""}</small></span>
+      <small class="${item.error ? "wrong" : ""}">${esc(item.error || (confirm ? { new: "待导入", same: "已是最新", replace: "待更新" } : status)[item.status])}</small></div>`,
       )
-      .join("")}</div><small id="choiceNote"></small>`;
+      .join("")}</div>
+     ${confirm ? '<small class="wrong">更新会清除有变化的题库中的当前练习与历史试卷，保留统计、错题、收藏、笔记和难度。其他题库不受影响。</small>' : ""}`;
+    read.textContent = confirm ? "确认更新并全部导入" : "完成";
+    read.onclick = confirm ? () => commit() : () => modal.close();
     $("#sourceLabel").textContent = $("#mirrorSettings").hidden
       ? "Gitee 直连"
       : route.value === "custom"
@@ -159,15 +147,7 @@ async function openImport() {
     $("#linkFields").hidden = true;
     $("#linkSummary").hidden = false;
     preview.hidden = false;
-    const firstNew = batch.choices.findIndex((item) => item.status === "new");
-    if (firstNew >= 0)
-      preview.querySelectorAll("input")[firstNew].checked = true;
-    preview.onchange = refresh;
-    refresh();
-    const choice = preview.querySelector("input:checked");
-    choice.focus({ preventScroll: true });
-    choice.scrollIntoView({ block: "nearest" });
-    read.scrollIntoView({ block: "nearest" });
+    read.focus();
   }
   async function getChoices() {
     if (!input.value.trim()) {
@@ -199,10 +179,12 @@ async function openImport() {
       if (controller !== task || !preview.isConnected) return;
       batch = result;
       message();
-      showChoices();
+      if (batch.choices.some((o) => o.status === "replace"))
+        showResults(batch.choices, true);
+      else await commit();
     } catch (e) {
       if (controller === task && e.name !== "AbortError") {
-        read.textContent = "重新读取";
+        read.textContent = "重试导入";
         message(e.message, true);
       }
     } finally {
@@ -219,16 +201,26 @@ async function openImport() {
     message();
     try {
       await pending;
-      const same = !file && batch.choices[selected()].status === "same";
-      const id = await (file
-        ? request("/import", file)
-        : request(
+      if (file) {
+        const id = await request("/import", file);
+        modal.close();
+        await load(id);
+        toast("导入完成");
+      } else {
+        const results = JSON.parse(
+          await request(
             "/remote/commit",
-            JSON.stringify({ token: batch.token, index: selected() }),
-          ));
-      modal.close();
-      await load(id);
-      toast(same ? "已打开题库，进度已保留" : "导入完成");
+            JSON.stringify({ token: batch.token, all: true }),
+          ),
+        );
+        const opened =
+          results.find((o) => o.status === "new") ||
+          results.find((o) => o.status === "replace") ||
+          results.find((o) => !o.error && o.id === bank.id) ||
+          results.find((o) => !o.error);
+        if (opened) await load(opened.id);
+        showResults(results);
+      }
     } catch (e) {
       committing = false;
       if (!file) reset();
@@ -236,15 +228,16 @@ async function openImport() {
       if (modal.open) message(e.message, true);
       else toast(e.message);
     } finally {
+      committing = false;
       controls.forEach((e) => (e.disabled = false));
       modal.oncancel = null;
     }
   }
-  read.onclick = () => {
+  function onRead() {
     if (controller) reset();
     else if (batch) commit();
     else getChoices();
-  };
+  }
   modal.querySelector('[data-action="install"]').onclick = () => {
     const file = $("#file").files[0];
     if (!file) return message("请先选择文件。", true);

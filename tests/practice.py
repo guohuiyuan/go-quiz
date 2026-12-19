@@ -1,0 +1,265 @@
+"""Regression tests for desktop SQLite, standalone Toy and Canvas exports."""
+
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+
+def click(action):
+    page.locator(f'[data-action="{action}"]:visible').first.click()
+
+
+def begin(mode, n=1):
+    click("setup:" + mode)
+    page.fill("#count", str(n))
+    click("start:" + mode)
+
+
+def submit():
+    click("submit")
+    click("finish")
+
+
+def count(expected):
+    assert page.evaluate("solvedCount()") == expected
+
+
+def practice():
+    begin("batch", 2)
+    click("pick:A")
+    click("next")
+    click("card")
+    expect(page.locator("dialog")).to_contain_text("已选 1/2")
+    expect(page.locator("dialog .right,dialog .wrong,.explanation")).to_have_count(0)
+    with page.expect_download() as result:
+        click("saveCard")
+    assert result.value.path().read_bytes().startswith(b"\x89PNG")
+    click("jump:0")
+    # Keep the last answer queued until after navigation would cancel the write.
+    page.evaluate("""async () => {
+        await pending;
+        const send=window.fetch;
+        window.fetch=async (url,opts)=>{
+            if (opts?.method==="POST" && url.startsWith("/state/"))
+                await new Promise(r=>setTimeout(r,1200));
+            return send(url,opts);
+        }
+    }""")
+    click("pick:C")
+    click("home")
+    page.reload()
+    click("resume")
+    expect(page.locator(".choice.selected")).to_contain_text("C")
+    count(0)
+    page.evaluate("pending")
+    page.reload()
+    click("resume")
+    expect(page.locator(".choice.selected")).to_contain_text("C")
+    submit()
+    count(1)
+    expect(page.locator("main")).to_contain_text("50%")
+    click("jump:0")
+    expect(page.locator(".explanation")).to_contain_text("回答正确")
+    page.fill("#note", "第一条复习笔记")
+    click("home")
+    click("notes")
+    expect(page.locator("#results")).to_contain_text("第一条复习笔记")
+    click("detail:0")
+    page.fill("#detailNote", "修改后的笔记")
+    click("update:0")
+    expect(page.locator("#results")).to_contain_text("修改后的笔记")
+    click("home")
+    begin("recite", 2)
+    expect(page.locator(".explanation")).to_have_count(0)
+    click("reveal")
+    expect(page.locator(".explanation")).to_contain_text("正确答案")
+    click("hideAnswer")
+    expect(page.locator(".explanation")).to_have_count(0)
+    click("reveal")
+    click("next")
+    click("reveal")
+    click("finish")
+    count(1)
+    click("home")
+    begin("study", 2)
+    expect(page.locator(".explanation")).to_be_visible()
+    click("next")
+    click("finish")
+    count(1)
+    click("home")
+    click("prefs")
+    page.check("#instant")
+    page.check("#shuffle")
+    page.check("#exclude")
+    page.check("#keepWrong")
+    page.fill("#deadline", "2099-01-01")
+    page.fill("#bodySize", "21")
+    page.locator("#preferences button[type=submit]").click()
+    expect(page.locator(".daily-info")).to_contain_text("距考试")
+    begin("book", 2)
+    click("exclude:B")
+    expect(page.locator(".excluded")).to_have_count(1)
+    assert page.locator(".stem").evaluate("e=>getComputedStyle(e).fontSize") == "21px"
+    click("scratch")
+    page.mouse.move(120, 200)
+    page.mouse.down()
+    page.mouse.move(175, 210, steps=6)
+    page.mouse.up()
+    page.locator("#scratchLayer button").first.click()
+    page.locator("#scratchLayer button").last.click()
+    click("pick:C")
+    expect(page.locator(".explanation")).to_contain_text("回答正确")
+    expect(page.locator(".choice.right")).to_have_count(1)
+    count(1)
+    click("next")
+    click("pick:A")
+    click("finish")
+    count(2)
+    click("home")
+    click("rounds")
+    click("round:second")
+    expect(page.locator("#scope")).to_have_value("second")
+    click("close")
+    click("directory")
+    click("unit:s-0")
+    assert page.input_value("#section")
+    click("close")
+    click("pk")
+    page.click("#beginChallenge")
+    click("pick:A")
+    submit()
+    expect(page.locator("dialog")).to_contain_text("轮到玩家二")
+    click("close")
+    expect(page.locator(".choice.selected,.explanation")).to_have_count(0)
+    click("pick:A")
+    submit()
+    expect(page.locator("main")).to_contain_text("平局")
+    count(2)
+    click("home")
+    begin("exam", 2)
+    click("card")
+    page.evaluate("state.run.end=Date.now()-1")
+    expect(page.locator("main")).to_contain_text("本组完成")
+    count(2)
+    click("home")
+    click("rank")
+    expect(page.locator("dialog")).to_contain_text("累计 2 / 24 题")
+    click("close")
+    click("prefs")
+    click("resetProgress")
+    page.fill("#resetText", "重新刷题")
+    click("doReset")
+    count(2)
+    expect(page.locator(".profile .stats b").first).to_have_text("0")
+    page.reload()
+    click("notes")
+    expect(page.locator("#results")).to_contain_text("修改后的笔记")
+    click("home")
+    count(2)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def leaderboard():
+    assert page.evaluate("sent") == []
+    click("rank")
+    expect(page.locator("#toyBoard")).to_contain_text("我的排名")
+    expect(page.locator("#toyBoard img")).to_have_count(0)
+    page.click("#submitCount")
+    expect(page.locator("#toyBoard")).to_contain_text("已提交")
+    assert page.evaluate("sent") == [{"board": 1, "score": 2}]
+    page.check("#autoRank")
+    click("close")
+    begin("batch", 3)
+    click("card")
+    click("jump:2")
+    click("pick:A")
+    submit()
+    count(3)
+    assert page.evaluate("sent") == [{"board": 1, "score": 2}, {"board": 1, "score": 3}]
+    click("home")
+    click("rank")
+    page.evaluate("() => {window.toy.submitScore=async()=>{throw {code:307044}}}")
+    page.click("#submitCount")
+    expect(page.locator("dialog")).to_contain_text("操作频繁")
+    click("close")
+
+
+def canvas(root):
+    checks = """
+    window.testModes=() => {
+        changeStyle(2);
+        function hitLast(){buttons.at(-1).fn();draw()}
+        draw();hitLast();
+        if(!checked||right!==0)throw Error("recall");
+        hitLast();
+        if(pos!==1||checked)throw Error("advance");
+        changeStyle(1);draw();
+        while(!finish){
+            if(checked||right!==0)throw Error("early feedback");
+            picked=pool[pos].answer;hitLast()
+        }
+        if(right!==pool.length)throw Error("batch score");
+        buttons.at(-2).fn();draw();
+        if(!checked||picked!==pool[0].answer||!reviewing)throw Error("review");
+    }"""
+
+    def serve(route):
+        name = route.request.url.split("/")[-1]
+        data = (root / name).read_bytes()
+        if name == "main.js":
+            data += checks.encode()
+        route.fulfill(body=data, content_type={
+            "index.html":"text/html", "main.js":"text/javascript", "spring.png":"image/png"
+        }[name])
+
+    page.route("https://localhost/quiz/**", serve)
+    page.goto("https://localhost/quiz/index.html")
+    page.wait_for_selector("canvas")
+    page.evaluate("testModes()")
+
+
+with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
+    root = Path(temp)
+    args = [Path(sys.argv[1]).resolve(), "-db", root / "quiz.db"]
+    browser = pw.chromium.launch(channel=os.environ.get("CHANNEL"))
+    errors = []
+    page = browser.new_page(viewport={"width": 1150, "height": 820})
+    page.set_default_timeout(5000)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    server = subprocess.Popen([*args, "-serve"], stderr=subprocess.PIPE)
+    try:
+        url = server.stderr.readline().decode().split()[-1]
+        page.goto(url)
+        practice()
+        print("SQLite modes, scratchpad, settings, notes, PK, cards, timeout and reset OK")
+    finally:
+        server.terminate()
+        logs = server.communicate()[1]
+        assert not logs, logs
+    subprocess.run([*args, "-export", "aptitude", "-out", root], check=True)
+    for target in ["bilibili", "douyin"]:
+        with zipfile.ZipFile(root / "aptitude" / (target + ".zip")) as z:
+            z.extractall(root / target)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.add_init_script("""window.sent=[];window.toy={
+      getContainerState:async()=>({safeArea:{top:20,bottom:12}}),
+      getRankList:async({board,limit,period})=>{
+        if(board!==1||limit!==20||period!=="all")throw Error("wrong board");
+        return [{nickname:'<img src=x>',rank:1,score:17}]
+      },
+      getMyRank:async()=>({rank:2,score:sent.at(-1)?.score||0}),
+      submitScore:async s=>sent.push(s)
+    }""")
+    page.goto((root / "bilibili" / "index.html").as_uri())
+    practice()
+    leaderboard()
+    print("Standalone Toy, de-duplication and opt-in rank SDK mock OK")
+    canvas(root / "douyin")
+    print("Canvas batch, result review and recitation OK")
+    browser.close()
+    assert not errors, errors

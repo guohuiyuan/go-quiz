@@ -68,13 +68,13 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 	if len(z.File) > 20000 {
 		return nil, errors.New("仓库文件过多，请粘贴具体题库链接")
 	}
+	var options []bankOption
 	// Native archives include the full upstream Markdown tree or bank.json.
 	if folder == "" {
 		if b, err := inspectBank(raw, ""); err == nil {
-			return []bankOption{b}, nil
+			options = append(options, b)
 		}
 	}
-	var options []bankOption
 	var total uint64
 	var checked, archives int
 	for _, f := range z.File {
@@ -232,30 +232,74 @@ func (s store) installOption(o bankOption) (Bank, error) {
 	return s.saveBank(b, assets, &o)
 }
 
-func (s store) importLink(ctx context.Context, raw, mirror, id string) (Bank, error) {
+type importResult struct {
+	Unique int    `json:"unique"`
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Count  int    `json:"count"`
+	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
+}
+
+// One transaction per bank. A bad entry must not block unrelated banks or
+// silently replace another version of the same bank from a different folder.
+func (s store) installAll(opts []bankOption) []importResult {
+	seen := map[string][32]byte{}
+	conflict := map[string]bool{}
+	for _, o := range opts {
+		if sum, ok := seen[o.ID]; ok && sum != o.digest {
+			conflict[o.ID] = true
+		}
+		seen[o.ID] = o.digest
+	}
+	results := make([]importResult, 0, len(seen))
+	for _, o := range opts {
+		if _, ok := seen[o.ID]; !ok {
+			continue
+		}
+		delete(seen, o.ID)
+		result := importResult{ID: o.ID, Title: o.Title, Count: o.Count, Unique: o.Unique, Status: o.Status}
+		if conflict[o.ID] {
+			result.Error = "仓库中有同 ID 的不同版本，已跳过"
+		} else if o.Status == "same" {
+			// Avoid decoding and rewriting every image in unchanged banks.
+			var current []byte
+			if err := s.QueryRow("SELECT body FROM banks WHERE id=?", o.ID).Scan(&current); err != nil || sha256.Sum256(current) != o.prior {
+				result.Error = "本地题库已变化，请重新加载链接"
+			}
+		} else if _, err := s.installOption(o); err != nil {
+			result.Error = err.Error()
+		}
+		if result.Error != "" {
+			result.Status = "failed"
+		}
+		results = append(results, result)
+	}
+	return results
+}
+
+func (s store) importLink(ctx context.Context, raw, mirror, id string) ([]importResult, error) {
 	link, err := resolveLink(raw, mirror)
 	if err != nil {
-		return Bank{}, err
+		return nil, err
 	}
 	opts, err := s.remoteOptions(ctx, link, downloadBank)
 	if err != nil {
-		return Bank{}, err
+		return nil, err
 	}
-	var ids []string
-	var chosen *bankOption
-	for i := range opts {
-		ids = append(ids, opts[i].ID)
-		if opts[i].ID == id || (id == "" && len(opts) == 1) {
-			if chosen != nil {
-				return Bank{}, errors.New("题库 ID 重复，请使用具体文件链接")
+	if id != "" {
+		var chosen []bankOption
+		for _, o := range opts {
+			if o.ID == id {
+				chosen = append(chosen, o)
 			}
-			chosen = &opts[i]
 		}
+		if len(chosen) == 0 {
+			return nil, fmt.Errorf("仓库中没有题库 %q", id)
+		}
+		opts = chosen
 	}
-	if chosen == nil {
-		return Bank{}, fmt.Errorf("请用 -bank-id 选择题库：%s", strings.Join(ids, ", "))
-	}
-	return s.installOption(*chosen)
+	return s.installAll(opts), nil
 }
 
 type remotePreview struct {
@@ -322,16 +366,17 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 	})
 	mux.HandleFunc("POST /remote/commit", func(w http.ResponseWriter, r *http.Request) {
 		var pick struct {
+			All   bool
 			Token string
 			Index *int
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&pick) != nil || pick.Index == nil {
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&pick) != nil || pick.All == (pick.Index != nil) {
 			http.Error(w, "请选择题库", 400)
 			return
 		}
 		mu.Lock()
 		batch := preview
-		if batch == nil || batch.Token != pick.Token || *pick.Index < 0 || *pick.Index >= len(batch.Choices) {
+		if batch == nil || batch.Token != pick.Token || (!pick.All && (*pick.Index < 0 || *pick.Index >= len(batch.Choices))) {
 			mu.Unlock()
 			http.Error(w, "预览失效，请重新加载链接", 409)
 			return
@@ -340,6 +385,18 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 		expiry = nil
 		preview = nil
 		mu.Unlock()
+		if pick.All {
+			results := s.installAll(batch.Choices)
+			for _, res := range results {
+				if batch.link.github && res.Error == "" {
+					s.Exec("INSERT OR REPLACE INTO preference VALUES('github-mirror',?)", batch.link.mirror)
+					break
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(results)
+			return
+		}
 		bank, err := s.installOption(batch.Choices[*pick.Index])
 		if err != nil {
 			http.Error(w, err.Error(), 400)

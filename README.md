@@ -13,33 +13,51 @@
 打开后可直接练习内置的 [行测轻练、初中数学](https://github.com/guohuiyuan/go-quiz-banks)。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
 
 - 点「导入 → 链接导入」读取公开仓库，或在「本地文件」中选择晴题 JSON、行测 ZIP。从本地文件导入同 ID 题库时会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
-- 点「顺序练习」「随机练习」或「背题模式」，可限定章节、卷名、未做题、错题或收藏。单选和多选都需确认答案，最近一次答对后自动移出错题本。
+- 点「顺序练习」或「随机练习」，按章节、原卷、题型、难度和练习记录筛选。单选、判断可在设置中开启点选即提交，多选需要确认。
 - 点「按难度组卷 / PDF」填写 800–4000 之间的难度分上下限、题量和时长。默认随机无放回抽题，也能按题库顺序或难度升序选题，考试交卷后显示成绩与逐题解析。暂存后计时继续，超时后在作答页自动交卷。记录保留最近 20 组。
 - 题库里可搜索题目并校准难度。可按分数升序或降序浏览。答题页点击分数也能修改。修改结果用于后续抽题与导出。
 
-## 从 GitHub 或 Gitee 导入题库
+## 从 GitHub 或 Gitee 一键导入
 
-1. 桌面端或本机网页点击「导入 → 链接导入」，粘贴公开 HTTPS 链接。也可以点「晴题题库仓库」或「行测真题 ZIP」自动填入。
-2. GitHub 默认直连，可选 GH-Proxy 或自定义 HTTPS 镜像前缀。自定义服务须支持「前缀 + 完整下载 URL」格式。镜像能看到下载地址并提供文件，请只选信任的服务。导入成功后记住线路，Gitee 始终直连。
-3. 点击「读取题库」，查看题名、文件路径、题量和安装状态。选中一本，确认后保存到本机。预览保留 5 分钟，关闭窗口不会安装。再次读取同一版本可直接打开并保留进度。同 ID 内容有变化时会提示确认更新，更新会清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
+1. 在桌面端或本机网页点「导入」，粘贴仓库首页链接，例如 [https://github.com/guohuiyuan/go-quiz-banks](https://github.com/guohuiyuan/go-quiz-banks)。也可以点「晴题题库仓库」自动填入。
+2. 点「一键导入」。晴题会扫描默认分支的各层目录，一次导入所有识别出的题库。完成页会逐一显示题量、去重数和安装结果。回到首页用题库下拉框切换。
+3. 内容相同会保留进度。同 ID 有更新时统一确认一次，更新会清除该题库的当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记与手动难度。同一仓库内有多个不同版本共用 ID 时会跳过冲突项。
 
-![选择题库](docs/import.png)
+![仓库首页链接批量导入结果](docs/import.png)
 
-可以直接粘贴这些链接。
+GitHub 默认直连，可选 GH-Proxy 或自定义 HTTPS 镜像前缀。自定义服务须支持「前缀 + 完整下载 URL」格式。镜像能看到下载地址并提供文件，请只选信任的服务。成功后记住线路，Gitee 始终直连。
 
-- [完整题库仓库](https://github.com/guohuiyuan/go-quiz-banks) 包含行测轻练、初中数学和行测真题。
-- [行测目录](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 仅列出该目录下的题库。
-- [初中数学 JSON](https://github.com/guohuiyuan/go-quiz-banks/blob/main/junior-math.json) 和 [行测真题 ZIP](https://github.com/guohuiyuan/go-quiz-banks/blob/main/xingce/errrc-xingce.zip) 是单文件示例。也可以使用 Raw 文件链接。
-- [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 可直接按原仓库结构读取。其他题库需要采用晴题 JSON 或支持的压缩包格式。Gitee 支持类似 `https://gitee.com/用户名/仓库名/blob/master/bank.json` 的文件链接。
+仓库应包含晴题 JSON 或行测题库 ZIP。也支持 [ERRRC/xingcezhenti 原仓库](https://github.com/ERRRC/xingcezhenti)、单独文件和 Raw 链接。单次下载上限 64 MiB。无需提供密码或令牌。导出的 B 站 Toy 和抖音小站只含所选题库，不提供远程导入。
 
-仓库或目录通常需要下载完整分支 ZIP。单次下载上限 64 MiB，大仓库建议直接粘贴文件链接。无需提供密码或令牌。练习时不需要联网。导出的 B 站 Toy 和抖音小站只含所选题库，不提供远程导入。
-
-也可使用命令行。多个题库用 `-bank-id` 指定，只有一个时可省略。命令行会直接安装选中的题库。
+命令行默认安装全部题库，会直接更新同 ID 内容。若只需要一个，可追加 `-bank-id errrc-xingce`。
 
 ```sh
-go run . -import https://github.com/guohuiyuan/go-quiz-banks -bank-id errrc-xingce
-go run . -import https://github.com/guohuiyuan/go-quiz-banks/blob/main/junior-math.json -mirror https://gh-proxy.com/
+go run . -import https://github.com/guohuiyuan/go-quiz-banks
+go run . -import https://github.com/guohuiyuan/go-quiz-banks -mirror https://gh-proxy.com/
 ```
+
+## 刷题与复习
+
+| 模式 | 何时看答案 |
+| --- | --- |
+| 顺序、随机 | 默认每题提交后显示，支持答对和答错后分别设置自动翻页 |
+| 整组对答案 | 不限时，交卷前可改选，答题卡只显示进度 |
+| 模拟考试 | 限时，到时或手动交卷后查看成绩和解析 |
+| 背诵 | 先回忆，再显示或遮住答案 |
+| 背题 | 一开始就显示答案和解析 |
+
+- 「题库目录」按章节或试卷查看单选、多选、判断的进度。答题卡能按题型统计、跳转、保存图片或重新答题。可以左右滑动或按方向键翻页。草稿纸可调颜色、粗细、撤销、清空，收起后不留存。
+- 「分轮复习」中，一刷只练未做题，二刷汇总曾答错、收藏或写过笔记的题，冲刺练当前错题与累计错至少两次的题。每日练习按本地日期固定抽取最多 10 题。也可以随机练 33 题。
+- 「练习设置」可调整主题、题目和解析字号、考试倒计时、选项排除与乱序、答对后保留错题、笔记背诵。乱序时解析会标注字母对应关系。重新刷题需输入确认词，保留错题、收藏、笔记、难度、坚持天数和累计刷题量。
+- 「双人 PK」在同一台设备轮流答同一组题，以正确数决胜。「纠错」生成本地反馈文本，用户可自行提交给维护者。
+
+## 刷题量排行榜
+
+每个题库分别计算累计提交过的不同题号数。答错也算一次，同题重练和跨卷重复不重复累计。未答、背题、背诵和双人 PK 不计入。桌面和独立网页展示本机每日榜，每天按题号去重。
+
+在支持排行榜的 B 站 Toy 宿主中，晴题使用 [Toy SDK](https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js) 的 1 号榜展示玩家总榜和个人名次。为每个题库发布独立作品，按分数从高到低排名。玩家可点「提交刷题量」，或主动开启每组完成后自动提交。应用只传累计题数，排名由平台返回。计数基于本地记录，不提供跨设备进度合并或服务端防作弊。离线时可继续做题，联网后可手动提交。
+
+抖音小站为独立 Canvas 轻量版，提供逐题练习、整组交卷后复盘、背诵和难度筛选。桌面版的 PDF、资料管理及 B 站排行榜不随抖音包发布。
 
 ## 导出 PDF 做题本
 
@@ -124,9 +142,10 @@ go test ./...
 go vet ./...
 go build -o quiz-test .
 python tests/e2e.py ./quiz-test
+python tests/practice.py ./quiz-test
 ```
 
-E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可选设 `XINGCE_ZIP` 为上述版本的本地 ZIP，额外检查真实数据与图片。测试使用临时数据库。
+E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可选设 `XINGCE_ZIP` 为上述版本的本地 ZIP，额外检查真实数据与图片。测试使用临时数据库。排行榜测试通过模拟 SDK 检查提交值、去重和限流提示，不向线上榜单写入数据。
 
 ## 致谢和许可
 

@@ -4,6 +4,8 @@ const solo = typeof packaged !== "undefined",
   main = $("main"),
   modal = $("dialog");
 const icons = {
+  batch: "M4 5h12v16H4zM8 2h12v15M7 11l2 2 4-5M7 17h6",
+  recite: "M4 4h16v16H4zM9 9a3 3 0 1 1 4 3q-1 0-1 2m0 3v.1",
   book: "M12 6Q8 2 2 5v15q6-3 10 0 4-3 10 0V5q-6-3-10 1v14",
   home: "M3 10l9-8 9 8v11h-6v-7H9v7H3z",
   banks: "M4 4h13a3 3 0 0 1 3 3v14H6a3 3 0 0 1-3-3V5zM4 16h16M8 8h7",
@@ -82,8 +84,10 @@ const nav = {
   history: "记录",
 };
 const modes = {
-  book: ["顺序练习", "按章节依次作答"],
+  book: ["顺序练习", "按章节，逐题看解析"],
   random: ["随机练习", "打乱顺序，自由挑战"],
+  batch: ["整组对答案", "不限时，做完再看"],
+  recite: ["背诵模式", "先回忆，再翻答案"],
   exam: ["模拟考试", "限时组卷，交卷评分"],
   study: ["背题模式", "对照答案与解析"],
 };
@@ -112,12 +116,35 @@ const items = () => bank.questions;
 const progress = (q) => state.data[q.id] || {};
 const subset = (type) =>
   all.filter((q) =>
-    type === "fav"
-      ? progress(q).fav
-      : type === "wrong"
-        ? progress(q).wrong
-        : true,
+    type === "notes"
+      ? !!progress(q).note?.trim()
+      : type === "fav"
+        ? progress(q).fav
+        : type === "wrong"
+          ? progress(q).wrong
+          : true,
   );
+// A reload cancels queued fetches. Keep the most recent unsent snapshot in
+// this tab only, and recover it on reload of the same bank and server.
+let unsaved;
+const restoreKey = "go-quiz-pending";
+window.addEventListener("pagehide", () => {
+  if (!unsaved) return;
+  try {
+    sessionStorage.setItem(restoreKey, JSON.stringify(unsaved));
+  } catch {}
+});
+function recoverState() {
+  try {
+    const copy = JSON.parse(sessionStorage.getItem(restoreKey));
+    sessionStorage.removeItem(restoreKey);
+    if (
+      copy?.id === bank.id &&
+      performance.getEntriesByType("navigation")[0]?.type === "reload"
+    )
+      return JSON.parse(copy.txt);
+  } catch {}
+}
 function save() {
   const id = bank.id,
     txt = JSON.stringify(state);
@@ -127,10 +154,18 @@ function save() {
     } catch {
       toast("存储不可用，进度仅在本次有效");
     }
-  } else
+  } else {
+    const snapshot = { id, txt };
+    unsaved = snapshot;
     pending = pending
-      .then(() => request("/state/" + id, txt))
+      .then(async () => {
+        // Skip intermediate writes if another keystroke is already queued.
+        if (unsaved !== snapshot) return;
+        await request("/state/" + id, txt);
+        if (unsaved === snapshot) unsaved = null;
+      })
       .catch((e) => toast("进度保存失败 " + e.message));
+  }
   return pending;
 }
 async function load(id) {
@@ -142,13 +177,15 @@ async function load(id) {
   bank = solo
     ? packaged
     : await request("/bank/" + (banks.find((b) => b.id === id) || banks[0]).id);
-  let saved = {};
+  let saved = {},
+    recovered;
   if (solo) {
     try {
       saved = JSON.parse(localStorage.getItem(key())) || {};
     } catch {}
   } else {
-    saved = await request("/state/" + bank.id);
+    if (!id) recovered = recoverState();
+    saved = recovered || (await request("/state/" + bank.id));
     nickname = (await (await fetch("/nickname")).text()) || "我的学习";
   }
   if (solo && saved.levels)
@@ -165,6 +202,8 @@ async function load(id) {
     levels: Object.assign(Object.create(null), saved.levels),
   };
   distinct = unique(items());
+  initPractice();
+  if (recovered) save();
   all = state.byPaper ? items() : distinct;
   papers = new Map();
   for (const { paper } of items())
@@ -186,6 +225,7 @@ function head() {
       )}</nav><div class="tools">${solo ? "" : btn("import", "导入", "compact", "plus")}<button data-action="theme" aria-label="切换明暗主题">${icon("moon")}</button></div></div>`;
 }
 function render(v) {
+  clearTimeout(autoAdvance);
   clearInterval(timer);
   if (v) {
     view = v;
@@ -193,7 +233,7 @@ function render(v) {
     page = 0;
     window.scrollTo(0, 0);
   }
-  if (view in nav) review = null;
+  if (view in nav || view === "notes") review = null;
   head();
   if (view === "home") home();
   else if (view === "run") question();
@@ -219,10 +259,11 @@ function home() {
   const list = sections()
     .map((s, i) => {
       const qs = all.filter((q) => q.section === s),
-        done = qs.filter((q) => progress(q).n).length;
+        done = qs.filter((q) => progress(q).n).length,
+        accuracy = accuracyOf(qs);
       return btn(
         "section:" + i,
-        `<span class="index">${String(i + 1).padStart(2, "0")}</span><span class="chapter-name">${esc(s)}</span><span class="bar"><i style="width:${(100 * done) / qs.length}%"></i></span><small>${done} / ${qs.length}</small>${icon("arrow")}`,
+        `<span class="index">${String(i + 1).padStart(2, "0")}</span><span class="chapter-name">${esc(s)}</span><span class="bar"><i style="width:${(100 * done) / qs.length}%"></i></span><small>${done} / ${qs.length}${accuracy ? "　" + accuracy : ""}</small>${icon("arrow")}`,
         "chapter",
       );
     })
@@ -238,6 +279,7 @@ function home() {
    [subset("wrong").length, "错题"],
    [subset("fav").length, "收藏"],
  ])}
+ ${dailyInfo()}
  <div class="progress"><div class="split"><small>题库进度</small><b>${pct}%</b></div><div class="bar"><i style="width:${pct}%"></i></div>
  <div class="split"><small>正确率　${n ? Math.round((correct * 100) / n) + "%" : "—"}</small>${btn("history", "学习记录", "flat compact")}</div></div>
  <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>${counter()}
@@ -250,14 +292,14 @@ function home() {
        `<span class="tile">${icon(k)}</span><span>${t}<small>${d}</small></span>`,
      ),
    )
-   .join("")}</div></section>
+   .join("")}</div>${quickTools()}</section>
  <section class="box ladder"><div class="split"><h2>分段练习</h2><small>${personal() ? "初始分为估算值" : "按难度分随机抽题"}</small></div><div class="ranges">${ranges
    .map(([lo, hi, label], i) => {
      const size = all.filter((q) => level(q) >= lo && level(q) <= hi).length;
      return `<button data-action="range:${i}" ${size ? "" : "disabled"}>${label}<small>${size} 题</small></button>`;
    })
    .join("")}</div></section>
- <section class="box chapters"><div class="split"><h2>专题训练</h2><small>按难度从低到高</small></div>${list}</section>
+ <section class="box chapters"><div class="split"><h2>专题训练</h2>${btn("directory", "题库目录", "compact on", "book")}</div>${list}</section>
  </div></div>
  <footer>晴题　·　${solo ? "github.com/guohuiyuan/go-quiz" : '<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>'}　·　程序 AGPL v3${personal() ? "　·　题库 ERRRC/xingcezhenti，适用原许可" : ""}</footer>`;
 }
@@ -400,7 +442,7 @@ function setup(
     mode === "exam" && !solo ? "按难度组卷" : modes[mode][0],
     `<div class="stack"><div class="paper-fields stack">${select("section", "章节", options(sections()), section)}
  ${papers.size ? select("paper", "试卷", [["", "全部试卷"], ...Array.from(papers, ([p, n]) => [p, `${p} · ${n} 题`])], "") : ""}
- </div><div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
+ </div>${modeFields(mode)}<div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
  <div class="fields">${scoreInput("min", "最低难度分", range[0])}${scoreInput("max", "最高难度分", range[1])}</div>
  <div class="${mode === "exam" ? "fields" : ""}">${select(
    "scope",
@@ -410,6 +452,9 @@ function setup(
      ["new", "仅未做"],
      ["wrong", "错题本"],
      ["fav", "收藏"],
+     ["notes", "有笔记"],
+     ["second", "二刷 · 易错与标记"],
+     ["sprint", "冲刺 · 反复出错"],
    ],
    source,
  )}${
@@ -428,13 +473,14 @@ function setup(
  }</div>
  <div class="fields"><label>题量<input id="count" type="number" min="1" value="10" required></label>${mode === "exam" ? '<label>时间（分钟）<input id="minutes" type="number" min="1" max="300" value="15" required></label>' : ""}</div>
  ${
-   mode === "book" || mode === "study"
+   mode !== "random" && mode !== "exam"
      ? select(
          "order",
          "出题顺序",
          [
            ["original", "原始顺序"],
            ["asc", "难度从低到高"],
+           ["random", "随机抽题"],
          ],
          ascending ? "asc" : "original",
        )
@@ -487,7 +533,7 @@ function setup(
       adjust();
     };
   modal
-    .querySelectorAll("#section,#paper,#scope,#order,#min,#max")
+    .querySelectorAll("#section,#paper,#scope,#order,#min,#max,#kind")
     .forEach((el) => (el.oninput = adjust));
   adjust();
 }
@@ -496,15 +542,16 @@ function candidates() {
     hi = +$("#max").value,
     p = $("#paper")?.value,
     s = $("#section").value,
+    kind = $("#kind")?.value,
     scope = $("#scope").value;
   const matches = items().filter(
     (q) =>
       (!p || q.paper === p) &&
       (!s || q.section === s) &&
+      (!kind || questionType(q) === kind) &&
       level(q) >= lo &&
       level(q) <= hi &&
-      (scope === "all" ||
-        (scope === "new" ? !progress(q).n : progress(q)[scope])),
+      (scope === "all" || inScope(q, scope)),
   );
   return state.byPaper ? matches : unique(matches);
 }
@@ -518,12 +565,27 @@ function choose(mode) {
     }
   return qs.slice(0, +$("#count").value).map((q) => positions.get(q));
 }
-function start(mode, ids) {
-  const minutes = +($("#minutes")?.value || 0);
+function start(mode, ids, options = {}) {
+  const minutes =
+    mode === "exam" ? +(options.minutes || $("#minutes")?.value || 15) : 0;
+  const style =
+    options.style ||
+    (modal.open && $("#feedback")?.value) ||
+    defaultStyle(mode);
+  if (style === "study" || style === "recite" || style === "batch")
+    mode = style;
+  else if (mode !== "random" && mode !== "exam") mode = "book";
+  review = null;
   modal.close();
   state.run = {
     ids,
     mode,
+    style,
+    minutes,
+    started: Date.now(),
+    ...options,
+    randomOptions:
+      !!state.settings.shuffle && mode !== "exam" && !isReading({ mode }),
     pos: 0,
     picks: {},
     done: {},
@@ -533,28 +595,36 @@ function start(mode, ids) {
   render("run");
 }
 function record(q, a) {
+  if (!a) return;
+  trackAnswer(q);
   const p = (state.data[q.id] ??= {});
   p.n = (p.n || 0) + 1;
   p.ok = (p.ok || 0) + Number(q.answer === a);
-  p.wrong = q.answer !== a;
+  if (q.answer !== a) {
+    p.misses = (p.misses || 0) + 1;
+    p.wrong = true;
+  } else if (!state.settings.keepWrong) p.wrong = false;
   p.last = a;
 }
 function finish() {
   const r = state.run;
-  if (r.mode === "exam")
+  if (!r || r.finished) return;
+  if (r.pk && !r.pk.first) return nextPlayer(r);
+  if (deferred(r))
     r.ids.forEach((i, k) => {
-      record(items()[i], r.picks[k] || "");
+      if (!r.pk) record(items()[i], r.picks[k] || "");
       r.done[k] = true;
     });
   r.finished = true;
   r.pos = 0;
   r.date = new Date().toLocaleString("zh-CN");
-  if (r.mode !== "study") {
+  if (!isReading(r)) {
     state.history.unshift({ ...r });
     state.history = state.history.slice(0, 20);
   }
   review = r;
   state.run = null;
+  if (!isReading(r) && !r.pk) syncCount(false);
   save();
   render("report");
 }
@@ -566,16 +636,16 @@ function report() {
   const r = current(),
     n = r.ids.length,
     ok = score(r);
-  main.innerHTML = `<section class="box stack article"><h2>${r.mode === "study" ? "背题结束" : "本组完成"}</h2>${
-    r.mode === "study"
-      ? `已浏览 ${n} 题`
+  main.innerHTML = `<section class="box stack article"><h2>${isReading(r) ? "背题结束" : "本组完成"}</h2>${
+    isReading(r)
+      ? `已浏览 ${Object.keys(r.seen || {}).length} / ${n} 题`
       : stats([
           [Math.round((ok / n) * 100) + "%", "正确率"],
           [ok, "答对"],
           [n - ok, "答错或未答"],
         ])
   }
- <div class="row wrap">${r.ids.map((i, k) => btn("jump:" + k, k + 1, "compact " + (r.mode === "study" ? "" : r.picks[k] === items()[i].answer ? "right" : "wrong"))).join("")}</div>
+ ${extraReport(r)}<div class="row wrap">${r.ids.map((i, k) => btn("jump:" + k, k + 1, "compact " + (isReading(r) ? "" : r.done[k] && r.picks[k] === items()[i].answer ? "right" : "wrong"))).join("")}</div>
  <small>点击题号查看解析</small>${solo ? "" : btn("currentPDF", "导出本卷 PDF")}${btn("home", "返回首页", "primary")}</section>`;
 }
 
@@ -584,61 +654,35 @@ function question() {
     { ids, pos, mode, picks } = r,
     q = items()[ids[pos]],
     p = progress(q),
-    a = picks[pos] || "",
+    a = r.finished && !r.done[pos] ? "" : picks[pos] || "",
     multi = q.answer.length > 1,
-    exam = mode === "exam" && !r.finished,
+    exam = deferred(r) && !r.finished,
+    order = optionOrder(r, q),
     show = r.finished || mode === "study" || r.done[pos],
     last = pos === ids.length - 1;
-  main.innerHTML = `<div class="stack article"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${modes[mode][0]}　${pos + 1} / ${ids.length}</b>${btn("card", exam ? '<span id="time"></span> 答题卡' : "答题卡", "compact")}</div>
+  if (isReading(r) && !r.finished && !r.seen?.[pos]) {
+    (r.seen ??= {})[pos] = true;
+    save();
+  }
+  main.innerHTML = `<div class="stack article"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${runLabel(r)}　${pos + 1} / ${ids.length}</b>${btn("card", r.finished ? "答题卡" : '<span id="time"></span> 答题卡', "compact")}</div>
  <div class="bar"><i style="width:${(100 * (pos + 1)) / ids.length}%"></i></div><div class="box stack">
- <div class="split"><div class="row wrap"><span class="badge">${multi ? "多选" : q.options.length === 2 ? "判断" : "单选"}</span>${btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + esc(q.topic)}</small></div>${btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
- ${q.paper ? `<small>${esc(q.paper)} · ${esc(q.id)}</small>` : ""}
+ <div class="split"><div class="row wrap"><span class="badge">${multi ? "多选" : q.options.length === 2 ? "判断" : "单选"}</span>${r.pk && !r.finished ? scoreTag(q) : btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + esc(q.topic)}</small></div>${r.pk && !r.finished ? "" : btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
+ ${q.paper && state.settings.source !== false ? `<small>${esc(q.paper)} · ${esc(q.id)}</small>` : ""}
  ${q.material ? `<details open><summary>阅读材料</summary><div class="text note">${rich(q.material)}</div></details>` : ""}
  <div class="text stem">${rich(q.stem)}</div>
- ${q.options
-   .map((o, i) => {
-     const l = "ABCDEFGH"[i],
-       picked = a.includes(l);
-     return btn(
-       "pick:" + l,
-       `<span class="letter">${l}</span><span class="text">${rich(o)}</span>`,
-       "choice " +
-         (show
-           ? q.answer.includes(l)
-             ? "right selected"
-             : picked
-               ? "wrong selected"
-               : ""
-           : picked
-             ? "selected"
-             : ""),
-     );
-   })
-   .join("")}
- ${show ? `<section class="note stack"><b class="${a === q.answer ? "right" : mode === "study" ? "" : "wrong"}">${mode === "study" ? "" : a === q.answer ? "回答正确　" : `你的答案 ${a || "未答"}　`}正确答案 ${esc(q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div></section>` : ""}
- ${show && !solo ? `<label>我的笔记<textarea id="note" rows="2" maxlength="2000">${esc(p.note)}</textarea></label>` : ""}
- <div class="split">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show ? btn("check", "确认答案", "primary") : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div></div></div>`;
-  if (exam) {
-    const tick = () => {
-      let t = Math.ceil((r.end - Date.now()) / 1000);
-      if (t <= 0) {
-        modal.close();
-        finish();
-        return;
-      }
-      $("#time").textContent =
-        Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0");
-    };
-    timer = setInterval(tick, 500);
-    tick();
-  }
+ ${choicesHTML(r, q, a, order, show)}
+ ${show ? `<section class="note stack explanation"><b class="${a === q.answer ? "right" : isReading(r) ? "" : "wrong"}">${isReading(r) ? "" : a === q.answer ? "回答正确　" : `${a ? "你的答案 " + displayLetters(order, a) : "未作答"}　`}正确答案 ${displayLetters(order, q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div>${order.some((v, i) => v !== i) ? `<small>解析中的原选项对应当前 ${order.map((v, i) => "ABCDEFGH"[v] + "→" + "ABCDEFGH"[i]).join("、")}</small>` : ""}</section>` : ""}
+ ${show && !r.pk ? `<label>我的笔记<textarea id="note" rows="2" maxlength="2000">${esc(p.note)}</textarea></label>` : ""}
+ <div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${btn("prefs", "练习设置", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
+ <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div></div></div>`;
+  runClock(r);
 }
 function historyPage() {
-  main.innerHTML = `<section class="stack box"><h2>学习记录 · ${esc(bank.title)}</h2><small>最近 20 组练习与考试，点击查看结果</small>${state.history.map((r, k) => btn("historyItem:" + k, `${modes[r.mode][0]}　${score(r)} / ${r.ids.length}　<small>${esc(r.date)}</small>`)).join("") || "还没有完成练习"}</section>`;
+  main.innerHTML = `<section class="stack box"><h2>学习记录 · ${esc(bank.title)}</h2><small>最近 20 组练习与考试，点击查看结果</small>${state.history.map((r, k) => btn("historyItem:" + k, `${r.pk ? "双人 PK" : runLabel(r)}　${score(r)} / ${r.ids.length}　<small>${esc(r.date)}</small>`)).join("") || "还没有完成练习"}</section>`;
 }
 function library() {
   const list = subset(view);
-  main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view]} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
+  main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view] || "笔记本"} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
  ${view === "banks" && !solo ? switcher() : ""}
  ${distinct.length !== items().length ? `<small>${bankSize()}</small>${counter()}` : ""}
  ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
@@ -656,7 +700,14 @@ function library() {
 }
 function results() {
   const qs = subset(view).filter((q) =>
-    (q.stem + q.section + q.id + q.topic + (q.paper || "")).includes(query),
+    (
+      q.stem +
+      q.section +
+      q.id +
+      q.topic +
+      (q.paper || "") +
+      (view === "notes" ? progress(q).note : "")
+    ).includes(query),
   );
   const order = $("#sort").value;
   if (order !== "orig")
@@ -667,7 +718,7 @@ function results() {
       .map((q) =>
         btn(
           "detail:" + positions.get(q),
-          `<span class="ellipsis">${state.byPaper && q.paper ? `<small>${esc(q.paper)}</small><br>` : ""}${esc(q.stem)}</span>${scoreTag(q)}`,
+          `<span class="ellipsis">${state.byPaper && q.paper ? `<small>${esc(q.paper)}</small><br>` : ""}${esc(q.stem)}${view === "notes" ? `<br><small>${esc(progress(q).note)}</small>` : ""}</span>${scoreTag(q)}`,
         ),
       )
       .join("") || "<small>暂无题目</small>";
@@ -679,7 +730,10 @@ async function act(action) {
     r = current(),
     q = r && items()[r.ids[r.pos]],
     pick = r?.picks[r.pos] || "";
+  clearTimeout(autoAdvance);
+  if (a === "notes") return render("notes");
   if (a in nav) return render(a);
+  if (practiceAction(a, x, r, q)) return;
   if (a === "close") return modal.close();
   if (a === "theme") {
     document.documentElement.classList.toggle("dark");
@@ -726,14 +780,18 @@ async function act(action) {
   if (a === "range") return setup("random", "", "all", ranges[x]);
   if (a === "setup") return setup(x);
   if (a === "practice")
-    return setup("book", "", view === "banks" ? "all" : view);
+    return setup(
+      view === "notes" && state.settings.noteReview ? "recite" : "book",
+      "",
+      view === "banks" ? "all" : view,
+    );
   if (a === "section")
     return setup("book", sections()[x], "all", [800, 4000], true);
 
   if (a === "currentPDF" && !solo) {
     popup(
       `导出本卷 · ${r.ids.length} 题`,
-      pdfControls(r.mode === "exam" && !r.finished),
+      pdfControls(deferred(r) && !r.finished),
     );
     bindPDF(() => r.ids);
     return;
@@ -761,7 +819,7 @@ async function act(action) {
     const item = items()[x];
     return popup(
       esc(item.section),
-      `<div class="stack">${item.material ? `<div class="text note">${rich(item.material)}</div>` : ""}<div class="text">${rich(item.stem)}</div>${item.options.map((o, i) => `<div class="text">${"ABCDEFGH"[i]}. ${rich(o)}</div>`).join("")}<details><summary>查看答案与解析</summary><div class="text">${esc(item.answer)}\n${rich(item.explanation)}</div></details>${scoreInput("rating", "难度分 · 800–4000", level(item))}${btn("update:" + x, "保存难度", "primary")}</div>`,
+      `<div class="stack">${item.material ? `<div class="text note">${rich(item.material)}</div>` : ""}<div class="text">${rich(item.stem)}</div>${item.options.map((o, i) => `<div class="text">${"ABCDEFGH"[i]}. ${rich(o)}</div>`).join("")}<details><summary>查看答案与解析</summary><div class="text">${esc(item.answer)}\n${rich(item.explanation)}</div></details>${view === "notes" ? `<label>我的笔记<textarea id="detailNote" maxlength="2000" rows="4">${esc(progress(item).note)}</textarea></label>` : ""}${scoreInput("rating", "难度分 · 800–4000", level(item))}${btn("update:" + x, view === "notes" ? "保存笔记和难度" : "保存难度", "primary")}</div>`,
     );
   }
   if (a === "rate")
@@ -773,37 +831,38 @@ async function act(action) {
   if (a === "update") {
     if (!$("#rating").reportValidity()) return;
     state.levels[items()[x].id] = +$("#rating").value;
+    if ($("#detailNote"))
+      (state.data[items()[x].id] ??= {}).note = $("#detailNote").value;
     modal.close();
     save();
     return render();
   }
+
   if (a === "star") {
     const p = (state.data[q.id] ??= {});
     p.fav = !p.fav;
   }
   if (a === "pick") {
-    if (r.finished || r.mode === "study" || r.done[r.pos]) return;
+    if (r.finished || isReading(r) || r.done[r.pos]) return;
+    if (r.cuts?.[r.pos]) r.cuts[r.pos] = r.cuts[r.pos].replace(x, "");
     r.picks[r.pos] =
       q.answer.length === 1
         ? x
         : pick.includes(x)
           ? pick.replace(x, "")
           : [...pick, x].sort().join("");
+    if (!deferred(r) && q.answer.length === 1 && state.settings.instant)
+      return confirmAnswer(r, q, x);
   }
   if (a === "check") {
     if (!pick) return toast("请先选择答案");
-    record(q, pick);
-    r.done[r.pos] = true;
+    return confirmAnswer(r, q, pick);
   }
-  if (a === "card")
-    return popup(
-      "答题卡",
-      `${solo ? "" : btn("currentPDF", "导出本卷 PDF", "compact")}<div class="row wrap">${r.ids.map((_, i) => btn("jump:" + i, i + 1, "compact " + (i === r.pos ? "primary" : r.picks[i] ? "on" : ""))).join("")}</div>`,
-    );
+  if (a === "card") return answerCard(r);
   if (a === "submit")
     return popup(
       "确认交卷",
-      `还有 ${r.ids.filter((_, i) => !r.picks[i]).length} 题未答，未答按错误计分。${btn("finish", "确认交卷", "primary")}`,
+      `还有 ${r.ids.filter((_, i) => !r.picks[i]).length} 题未答，未答按错误计分，不增加刷题量。${btn("finish", "确认交卷", "primary")}`,
     );
   if (a === "finish") {
     modal.close();
@@ -851,7 +910,7 @@ document.addEventListener("input", (e) => {
 });
 
 try {
-  if (localStorage.getItem("theme") === "dark")
-    document.documentElement.className = "dark";
+  applyTheme(localStorage.getItem("theme"));
 } catch {}
+initToy();
 load().catch((e) => (main.textContent = e.message));

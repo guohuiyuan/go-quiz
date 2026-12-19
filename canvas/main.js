@@ -34,6 +34,31 @@ let pool = [],
   finish = false,
   band = 0,
   info = false;
+const styles = ["逐题练习", "整组交卷", "背诵模式"];
+let style = 0,
+  answers = [],
+  reviewing = false;
+function changeStyle(i) {
+  if (i !== style || reviewing) {
+    style = i;
+    reset();
+  }
+}
+function advance() {
+  checked = false;
+  picked = "";
+  scroll = 0;
+  images.clear();
+  pos++;
+  if (pos === pool.length) {
+    finish = true;
+    return;
+  }
+  if (reviewing) {
+    picked = answers[pos];
+    checked = true;
+  }
+}
 const bands = [
   [800, 4000, "全部"],
   [800, 1700, "≤1700"],
@@ -64,7 +89,8 @@ function reset() {
   }
   pool = pool.slice(0, 10);
   pos = right = scroll = 0;
-  checked = finish = false;
+  checked = finish = reviewing = false;
+  answers = [];
   picked = "";
 }
 function resize() {
@@ -270,6 +296,18 @@ function draw() {
     },
     false,
   );
+  if (!info && !finish)
+    styles.forEach((label, i) =>
+      button(
+        14 + i * 113,
+        y + 44,
+        106,
+        33,
+        label,
+        () => changeStyle(i),
+        style === i,
+      ),
+    );
   if (packaged.pictures)
     text(
       "题源  ERRRC/xingcezhenti   ·   仅供个人学习",
@@ -295,10 +333,30 @@ function draw() {
       ink,
     );
   } else if (finish) {
-    text("完成挑战", 15, y, ink, 26, true);
+    text(style === 2 ? "背诵完成" : "完成挑战", 15, y, ink, 26, true);
     y += 60;
-    text("答对 " + right + " / " + pool.length + " 题", 15, y, green, 23, true);
+    text(
+      style === 2
+        ? "已浏览 " + pool.length + " 题"
+        : "答对 " + right + " / " + pool.length + " 题",
+      15,
+      y,
+      green,
+      23,
+      true,
+    );
     y += 70;
+    if (style === 1) {
+      button(15, y, 330, 50, "逐题查看解析", () => {
+        reviewing = true;
+        finish = false;
+        pos = 0;
+        scroll = 0;
+        checked = true;
+        picked = answers[0];
+      });
+      y += 65;
+    }
     button(15, y, 330, 50, "再来一组", reset);
     y += 55;
   } else {
@@ -336,7 +394,8 @@ function draw() {
       gray,
       14,
     );
-    text("答对 " + right, 287, y, accent, 14, true);
+    if (style === 0 || reviewing)
+      text("答对 " + right, 287, y, accent, 14, true);
     y += 25;
     box(15, y, 330, 6, "#e7dfcc");
     box(15, y, (330 * (pos + 1)) / pool.length, 6, accent);
@@ -365,7 +424,7 @@ function draw() {
         w: 332,
         h,
         fn: () => {
-          if (checked) return;
+          if (checked || style === 2) return;
           picked =
             q.answer.length === 1
               ? letter
@@ -378,12 +437,12 @@ function draw() {
     });
     if (checked) {
       text(
-        (picked === q.answer ? "回答正确" : "再接再厉") +
+        (style === 2 ? "" : picked === q.answer ? "回答正确" : "再接再厉") +
           "    正确答案 " +
           q.answer,
         15,
         y + 4,
-        picked === q.answer ? green : red,
+        style === 2 || picked === q.answer ? green : red,
         17,
         true,
       );
@@ -397,26 +456,37 @@ function draw() {
       50,
       checked
         ? pos === pool.length - 1
-          ? "查看成绩"
+          ? style === 2
+            ? "完成背诵"
+            : "查看成绩"
           : "下一题"
-        : picked
-          ? "确认答案"
-          : "请选择答案",
+        : style === 2
+          ? "显示答案"
+          : !picked
+            ? "请选择答案"
+            : style === 1
+              ? pos === pool.length - 1
+                ? "交卷"
+                : "下一题"
+              : "确认答案",
       () => {
-        if (!picked) return;
-        if (!checked) {
+        if (checked) return advance();
+        if (style === 2) {
           checked = true;
-          if (picked === q.answer) right++;
           return;
         }
-        checked = false;
-        picked = "";
-        scroll = 0;
-        images.clear();
-        pos++;
-        finish = pos === pool.length;
+        if (!picked) return;
+        answers[pos] = picked;
+        if (style === 1) {
+          if (pos === pool.length - 1)
+            right = pool.filter((q, k) => q.answer === answers[k]).length;
+          advance();
+        } else {
+          checked = true;
+          if (picked === q.answer) right++;
+        }
       },
-      !!picked,
+      !!picked || style === 2,
     );
     y += 65;
   }

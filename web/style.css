@@ -1282,24 +1282,14 @@ html {
   display: grid;
   gap: 6px;
 }
-.bank-options label {
+.import-result {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  cursor: pointer;
   color: var(--fg);
-}
-.bank-options label:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--tint);
-}
-.bank-options input {
-  width: auto;
-  accent-color: var(--accent);
-  flex: none;
 }
 .bank-options span {
   flex: 1;
@@ -1310,7 +1300,7 @@ html {
   font-size: 14px;
   display: block;
 }
-.bank-options label > small {
+.import-result > small {
   flex: none;
   color: var(--accent);
 }
@@ -1339,20 +1329,11 @@ select {
   flex: none;
   color: var(--accent);
 }
-.bank-options label {
+.import-result {
   line-height: 1.55;
 }
-.bank-options label strong {
+.import-result strong {
   font-size: 16px;
-}
-.bank-options .counts {
-  display: block;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.bank-options input {
-  width: 15px;
-  height: 15px;
 }
 #readLink {
   scroll-margin-bottom: 18px;
@@ -1388,5 +1369,281 @@ select {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 13px;
+  }
+}
+
+/* Practice, review and scoreboards */
+@media (min-width: 761px) {
+  .modes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .modes button {
+    flex-direction: row;
+    text-align: left;
+    justify-content: flex-start;
+    padding: 16px 12px;
+    line-height: 1.45;
+  }
+  .modes .tile {
+    flex: none;
+  }
+  .modes button small {
+    font-size: 14px;
+  }
+}
+.daily-info {
+  grid-column: 1/-1;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+  margin-top: 12px;
+}
+.daily-info > small {
+  display: block;
+}
+.quick {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+  gap: 8px;
+}
+.quick button {
+  flex: auto;
+  white-space: nowrap;
+}
+.option-row .choice {
+  flex: 1;
+}
+.option-row .flat {
+  flex: none;
+}
+.choice.excluded {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+.article :is(.stem, .choice, .choice .text, details .text) {
+  font-size: var(--bodySize);
+  line-height: 1.8;
+}
+.explanation .text {
+  font-size: var(--explainSize);
+  line-height: 1.8;
+}
+.practice-toolbar {
+  gap: 7px;
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.setting-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+label.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--fg);
+}
+label.toggle input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.setting-grid label:last-child {
+  grid-column: 1/-1;
+}
+.hide-arrows :is([data-action="next"], [data-action="prev"]) {
+  display: none;
+}
+.number-grid {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(auto-fill, minmax(49px, 1fr));
+  margin: 10px 0;
+}
+.number-grid button {
+  padding: 8px 2px;
+  font-variant-numeric: tabular-nums;
+}
+.number-grid .here {
+  outline: 2px solid var(--ochre);
+  outline-offset: 1px;
+}
+.number-grid .wrong {
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
+.number-grid .right {
+  background: var(--tint);
+}
+.unit {
+  display: grid;
+  gap: 5px;
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+}
+.ranking {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  gap: 9px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ranking b:first-child {
+  color: var(--seal);
+}
+#scratchLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #bb804106;
+}
+#scratchLayer canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+.sketch-tools {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92vw;
+  bottom: calc(12px + var(--safe-bottom, 0px));
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: 9px;
+  box-shadow: 0 6px 20px #352e2022;
+  justify-content: center;
+}
+.sketch-tools input {
+  width: 90px;
+  padding: 0;
+}
+.sketch-tools input[type="color"] {
+  width: 35px;
+  height: 35px;
+}
+#time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px) {
+  .daily-info {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin: 0;
+    padding-top: 5px;
+  }
+  .daily-info > small {
+    width: 100%;
+    text-align: left;
+  }
+  .quick button {
+    padding: 8px;
+  }
+  .setting-grid {
+    grid-template-columns: 1fr;
+  }
+  .chapter .bar {
+    display: none;
+  }
+  .chapter small {
+    min-width: 0;
+  }
+  .article > .split:first-child {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .article > .split:first-child button {
+    font-size: 14px;
+    padding: 7px;
+    flex: none;
+  }
+  .article > .split:first-child b {
+    text-align: center;
+  }
+  .article .choice {
+    padding: 11px 10px;
+    gap: 9px;
+  }
+  .option-row {
+    gap: 2px;
+  }
+  .option-row .flat {
+    padding: 7px;
+  }
+  .setting-grid label:last-child {
+    grid-column: auto;
+  }
+}
+body {
+  padding: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px)
+    var(--safe-left, 0px);
+}
+header {
+  top: var(--safe-top, 0px);
+}
+.landing header {
+  width: calc(100% - var(--safe-left, 0px) - var(--safe-right, 0px));
+}
+@media (max-width: 760px) {
+  nav {
+    bottom: var(--safe-bottom, 0px);
+    left: var(--safe-left, 0px);
+    right: var(--safe-right, 0px);
+  }
+}
+dialog {
+  max-height: min(
+    95dvh,
+    calc(100dvh - 28px - var(--safe-top, 0px) - var(--safe-bottom, 0px))
+  );
+}
+
+@media (max-width: 760px) {
+  .landing:not(.floating) nav button.on,
+  .landing:not(.floating) nav button:hover:enabled {
+    background: var(--tint);
+    color: var(--seal);
+  }
+}
+.import-result > small {
+  max-width: 45%;
+  overflow-wrap: anywhere;
+}
+.import-result > small.wrong {
+  color: var(--bad);
+}
+@media (min-width: 761px) and (max-width: 930px) {
+  .modes button {
+    flex-direction: column;
+    text-align: center;
+    padding: 12px 3px;
+  }
+}
+
+dialog .split > .primary {
+  margin: 0;
+  width: auto;
+}
+#preferences .split {
+  flex-wrap: wrap;
+}
+@media (max-width: 370px) {
+  dialog .split > .primary {
+    flex: 1;
+    padding-inline: 5px;
+  }
+  .quick button {
+    padding-inline: 5px;
   }
 }

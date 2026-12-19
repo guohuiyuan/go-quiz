@@ -185,6 +185,16 @@ func TestRemotePreview(t *testing.T) {
 	}
 	commit(read().Token, 0, 200)
 	check(state)
+	data = buf.Bytes()
+	p = read()
+	all := fmt.Sprintf(`{"token":%q,"all":true}`, p.Token)
+	call("commit", fmt.Sprintf(`{"token":%q,"index":0,"all":true}`, p.Token), 400)
+	var merged []importResult
+	if err := json.Unmarshal([]byte(call("commit", all, 200)), &merged); err != nil || len(merged) != 2 || merged[0].Status != "same" || merged[1].Status != "same" || merged[0].Unique != 24 {
+		t.Fatalf("%v %+v", err, merged)
+	}
+	call("commit", all, 409)
+	check(state)
 	data = bytes.Replace(original, []byte("行测轻练"), []byte("新版"), 1)
 	p = read()
 	if p.Choices[0].Status != "replace" {
@@ -200,4 +210,75 @@ func TestRemotePreview(t *testing.T) {
 	commit(p.Token, 0, 400)
 	data = []byte("<html>not a zip</html>")
 	call("preview", `{"url":"github.com/a/b","mirror":"https://gh-proxy.com/"}`, 400)
+}
+
+func TestInstallAll(t *testing.T) {
+	s, err := openStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	raw, _ := bundle.ReadFile("banks/aptitude.json")
+	makeBank := func(id string) bankOption {
+		b, err := inspectBank(bytes.Replace(raw, []byte(`"aptitude"`), []byte(`"`+id+`"`), 1), id+".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Status = "new"
+		return b
+	}
+	a, b, c := makeBank("first"), makeBank("second"), makeBank("third")
+	other := b
+	other.digest[0] ^= 1
+	res := s.installAll([]bankOption{a, a, b, c, other})
+	if len(res) != 3 || res[0].Status != "new" || res[1].Error == "" || res[2].Status != "new" {
+		t.Fatalf("%+v", res)
+	}
+	var n int
+	if err := s.QueryRow("SELECT count(*) FROM banks WHERE id IN ('first','third')").Scan(&n); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	if err := s.QueryRow("SELECT count(*) FROM banks WHERE id='second'").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	// A stale preview must not replace an existing row on a second import.
+	res = s.installAll([]bankOption{a, b})
+	if res[0].Error == "" || res[1].Status != "new" {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestGiteeRootImportsNestedBanks(t *testing.T) {
+	s, err := openStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	link, err := resolveLink("https://gitee.com/u/banks", ghProxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := s.remoteOptions(context.Background(), link, func(_ context.Context, l remoteLink, limit int64) ([]byte, error) {
+		switch l.download {
+		case "https://gitee.com/u/banks/repository/archive/HEAD.zip":
+			return []byte("<html>download</html>"), nil
+		case "https://gitee.com/api/v5/repos/u/banks/git/trees/HEAD?recursive=1":
+			return []byte(`{"tree":[{"type":"blob","path":"one.json"},{"type":"blob","path":"level1/level2/other.json"}]}`), nil
+		case "https://gitee.com/u/banks/raw/HEAD/one.json":
+			return bundle.ReadFile("banks/aptitude.json")
+		case "https://gitee.com/u/banks/raw/HEAD/level1/level2/other.json":
+			return bundle.ReadFile("banks/junior-math.json")
+		default:
+			t.Fatalf("unexpected URL %s", l.download)
+			return nil, nil
+		}
+	})
+	if err != nil || len(opts) != 2 {
+		t.Fatal(err, len(opts))
+	}
+	for _, v := range s.installAll(opts) {
+		if v.Status != "same" || v.Unique == 0 {
+			t.Fatal(v)
+		}
+	}
 }

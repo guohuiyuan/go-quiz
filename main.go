@@ -233,20 +233,34 @@ func main() {
 	}
 	defer s.Close()
 	if *imp != "" {
-		var b Bank
 		if strings.Contains(*imp, "://") || strings.HasPrefix(*imp, "github.com/") || strings.HasPrefix(*imp, "gitee.com/") {
-			b, err = s.importLink(context.Background(), *imp, *mirror, *choose)
+			results, err := s.importLink(context.Background(), *imp, *mirror, *choose)
+			if err != nil {
+				log.Fatal(err)
+			}
+			failed := false
+			for _, v := range results {
+				if v.Error != "" {
+					failed = true
+					fmt.Fprintln(os.Stderr, v.ID, v.Error)
+				} else {
+					fmt.Println(v.ID, v.Count)
+				}
+			}
+			if failed {
+				log.Fatal("部分题库未导入")
+			}
 		} else {
-			var data []byte
-			data, err = os.ReadFile(*imp)
+			var b Bank
+			data, err := os.ReadFile(*imp)
 			if err == nil {
 				b, err = s.install(data)
 			}
+			if err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println(b.ID, len(b.Questions))
 		}
-		if err != nil {
-			log.Fatal(err)
-		}
-		fmt.Println(b.ID, len(b.Questions))
 		if *id == "" && !*serve {
 			return
 		}
