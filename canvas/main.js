@@ -47,7 +47,9 @@ const blue = "#7680cf",
   gray = "#536f99",
   green = "#078264",
   red = "#c44269";
+const images = new Map();
 function reset() {
+  images.clear();
   const [lo, hi] = bands[band],
     seen = new Set();
   pool = packaged.questions.filter(
@@ -117,12 +119,110 @@ function lines(s, size, w) {
   result.push(line);
   return result;
 }
-function para(s, x, y, w, size, color) {
-  for (const line of lines(s, size, w)) {
-    text(line, x, y, color, size);
-    y += size + 9;
+// Reserve the final dimensions before images finish loading so tap targets stay fixed.
+function paragraph(s, w, size) {
+  if (!packaged.pictures || !s.includes("[img:")) {
+    const rows = lines(s, size, w);
+    return {
+      height: rows.length * (size + 9),
+      paint(x, y, color) {
+        for (const line of rows) {
+          text(line, x, y, color, size);
+          y += size + 9;
+        }
+      },
+    };
   }
-  return y;
+  ctx.font = size + "px sans-serif";
+  let rows = [],
+    parts = [],
+    offset = 0,
+    h = size,
+    total = 0;
+  function line() {
+    rows.push({ parts, h });
+    total += h + 9;
+    parts = [];
+    h = size;
+    offset = 0;
+  }
+  for (const token of s.split(/(\[img:[^\]]+\])/g)) {
+    const name = token.slice(5, -1);
+    const pic = token.startsWith("[img:") && packaged.pictures[name];
+    if (pic) {
+      const formula = name.startsWith("公式图/");
+      const ratio = Math.min(
+        w / pic.width,
+        formula ? Math.min(1.4, (2 * size) / pic.height) : 1,
+      );
+      const pw = ratio * pic.width,
+        ph = ratio * pic.height;
+      if (offset && (!formula || offset + pw > w)) line();
+      parts.push({ pic, x: offset, pw, ph });
+      offset += pw + 2;
+      h = Math.max(h, ph);
+      if (!formula) line();
+    } else {
+      let value = "",
+        begin = offset;
+      for (const char of token) {
+        const len = ctx.measureText(char).width;
+        if (char === "\n" || offset + len > w) {
+          if (value) parts.push({ value, x: begin });
+          line();
+          value = "";
+          begin = 0;
+          if (char === "\n") continue;
+        }
+        value += char;
+        offset += len;
+      }
+      if (value) parts.push({ value, x: begin });
+    }
+  }
+  if (parts.length) line();
+  return {
+    height: total,
+    paint(x, y, color) {
+      for (const row of rows) {
+        for (const part of row.parts) {
+          if (!part.pic) {
+            text(part.value, x + part.x, y + (row.h - size) / 2, color, size);
+            continue;
+          }
+          const src = part.pic.path;
+          let entry = images.get(src);
+          if (!entry) {
+            const img = new Image();
+            entry = { img, ready: false };
+            images.set(src, entry);
+            const item = entry;
+            img.onload = () => {
+              item.ready = true;
+              if (images.has(src)) draw();
+            };
+            img.onerror = () => {
+              item.failed = true;
+              if (images.has(src)) draw();
+            };
+            img.src = src;
+          }
+          const dx = x + part.x,
+            dy = y + (row.h - part.ph) / 2;
+          ctx.fillStyle = "white";
+          ctx.fillRect(dx, dy, part.pw, part.ph);
+          if (entry.ready) ctx.drawImage(entry.img, dx, dy, part.pw, part.ph);
+          else text(entry.failed ? "×" : "…", dx, dy, gray, 12);
+        }
+        y += row.h + 9;
+      }
+    },
+  };
+}
+function para(s, x, y, w, size, color) {
+  const part = paragraph(s, w, size);
+  part.paint(x, y, color);
+  return y + part.height;
 }
 function button(x, y, w, h, label, fn, on = true) {
   box(x, y, w, h, on ? blue : "#ffffff");
@@ -168,6 +268,15 @@ function draw() {
     },
     false,
   );
+  if (packaged.pictures)
+    text(
+      "题源  ERRRC/xingcezhenti   ·   仅供个人学习",
+      14,
+      y + 86,
+      painted ? "white" : ink,
+      13,
+      true,
+    );
   y += 132;
   if (info) {
     y = para(
@@ -176,7 +285,7 @@ function draw() {
         packaged.source +
         "\n" +
         packaged.license +
-        "\n\n晴题 · AGPL v3\nhttps://github.com/guohuiyuan/go-quiz",
+        "\n\n晴题程序 · AGPL v3\nhttps://github.com/guohuiyuan/go-quiz",
       15,
       y,
       330,
@@ -237,10 +346,11 @@ function draw() {
         active = picked.includes(letter),
         correct = checked && q.answer.includes(letter);
       const color = correct ? green : active ? (checked ? red : blue) : "white";
-      const h = lines(o, 16, 272).length * 25 + 22;
+      const option = paragraph(o, 272, 16);
+      const h = option.height + 22;
       box(14, y, 332, h, color);
       text(letter, 28, y + 13, active || correct ? "white" : blue, 17, true);
-      para(o, 59, y + 12, 272, 16, active || correct ? "white" : ink);
+      option.paint(59, y + 12, active || correct ? "white" : ink);
       buttons.push({
         x: 14,
         y,
@@ -294,6 +404,7 @@ function draw() {
         checked = false;
         picked = "";
         scroll = 0;
+        images.clear();
         pos++;
         finish = pos === pool.length;
       },

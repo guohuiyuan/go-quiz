@@ -35,6 +35,7 @@ type Question struct {
 }
 
 const personal = "errrc-xingce"
+const xingceSource = "ERRRC/xingcezhenti · https://github.com/ERRRC/xingcezhenti"
 
 var slug = regexp.MustCompile(`^[a-z][a-z0-9-]{1,47}$`)
 var key = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -82,7 +83,11 @@ func decode(data []byte) (Bank, Assets, error) {
 		var size uint64
 		root := "."
 		for _, f := range z.File {
-			if f.UncompressedSize64 > 8<<20 || len(z.File) > 20000 {
+			limit := uint64(8 << 20)
+			if f.Name == "bank.json" {
+				limit = 64 << 20
+			}
+			if f.UncompressedSize64 > limit || len(z.File) > 20000 {
 				return Bank{}, nil, errors.New("压缩包条目超限")
 			}
 			size += f.UncompressedSize64
@@ -92,6 +97,9 @@ func decode(data []byte) (Bank, Assets, error) {
 			if path.Base(f.Name) == "LICENSE" {
 				root = path.Dir(f.Name)
 			}
+		}
+		if _, err := fs.Stat(z, "bank.json"); err == nil {
+			return readConverted(z)
 		}
 		dir, err := fs.Sub(z, root)
 		if err != nil {
@@ -104,7 +112,7 @@ func decode(data []byte) (Bank, Assets, error) {
 		return b, nil, err
 	}
 	if b.ID == personal || strings.Contains(strings.ToLower(b.Source), "errrc") {
-		return b, nil, errors.New("请通过上游原版 ZIP 导入行测真题")
+		return b, nil, errors.New("请导入包含配图与许可的行测题库 ZIP")
 	}
 	upgradeQuestions(&b, nil)
 	return b, nil, b.validate()
@@ -169,7 +177,7 @@ func parsePaper(s string) ([]Question, error) {
 	return out, nil
 }
 func xingce(dir fs.FS) (Bank, Assets, error) {
-	b := Bank{ID: personal, Title: "行测真题", Source: "ERRRC/xingcezhenti · https://github.com/ERRRC/xingcezhenti"}
+	b := Bank{ID: personal, Title: "行测真题", Source: xingceSource}
 	license, err := fs.ReadFile(dir, "LICENSE")
 	if err != nil || !bytes.Contains(license, []byte("ERRRC")) {
 		return b, nil, errors.New("需要带有原始 LICENSE 的 ERRRC/xingcezhenti 仓库")

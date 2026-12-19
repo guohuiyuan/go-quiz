@@ -202,6 +202,7 @@ func main() {
 	imp := flag.String("import", "", "bank JSON or upstream ZIP")
 	id := flag.String("export", "", "export one bank by id")
 	out := flag.String("out", "dist", "output folder")
+	licensed := flag.Bool("licensed", false, "confirm separate permission to package ERRRC data (CLI export only)")
 	flag.Parse()
 	if err = os.MkdirAll(filepath.Dir(*file), 0700); err != nil {
 		log.Fatal(err)
@@ -226,8 +227,12 @@ func main() {
 		}
 	}
 	if *id != "" {
-		for _, target := range []string{"bilibili", "douyin"} {
-			data, err := s.export(*id, target)
+		targets := []string{"bilibili", "douyin"}
+		if *id == personal {
+			targets = append([]string{"bank"}, targets...)
+		}
+		for _, target := range targets {
+			data, err := s.buildPackage(*id, target, *licensed)
 			if err != nil {
 				log.Fatal(err)
 			}

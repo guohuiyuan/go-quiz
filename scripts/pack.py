@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,10 +16,28 @@ def convert(src, cli, dest):
         project = root / "canvas"
         project.mkdir()
         with ZipFile(src) as z:
-            for name in ["index.html", "main.js", "spring.png"]:
+            images = [
+                n for n in z.namelist() if re.fullmatch(r"img/[0-9]+\.(jpg|png)", n)
+            ]
+            if images:
+                (project / "img").mkdir()
+            for name in ["index.html", "main.js", "spring.png", *images]:
                 if z.getinfo(name).file_size > 64 * 1024 * 1024:
                     raise ValueError(name)
                 (project / name).write_bytes(z.read(name))
+        if images:
+            # Treat large question sets as data so the CLI needn't traverse every
+            # question and option as an individual JavaScript binding.
+            js = project / "main.js"
+            raw = js.read_text("utf8").removeprefix("const packaged=")
+            _, end = json.JSONDecoder().raw_decode(raw)
+            js.write_text(
+                "const packaged=JSON.parse("
+                + json.dumps(raw[:end], ensure_ascii=False)
+                + ")"
+                + raw[end:],
+                "utf8",
+            )
         subprocess.run(
             [cli, "template", root / "sdk", "--engine", "canvas"], check=True
         )

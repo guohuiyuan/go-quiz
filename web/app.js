@@ -37,7 +37,7 @@ function rich(s) {
     ? str.replace(
         /\[img:((题目图|公式图)\/[\w.-]+)\]/g,
         (_, path, kind) =>
-          `<img class="${kind === "公式图" ? "formula" : ""}" src="/img/${path}" alt="${kind}" loading="lazy">`,
+          `<img class="${kind === "公式图" ? "formula" : ""}" src="${solo ? esc(bank.pictures[path].path) : "/img/" + path}" alt="${kind}" loading="lazy">`,
       )
     : str;
 }
@@ -259,7 +259,7 @@ function home() {
    .join("")}</div></section>
  <section class="box chapters"><div class="split"><h2>专题训练</h2><small>按难度从低到高</small></div>${list}</section>
  </div></div>
- <footer>晴题　·　<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>　·　AGPL v3</footer>`;
+ <footer>晴题　·　${solo ? "github.com/guohuiyuan/go-quiz" : '<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>'}　·　程序 AGPL v3${personal() ? "　·　题库 ERRRC/xingcezhenti，适用原许可" : ""}</footer>`;
 }
 const ranges = [
   [800, 1700, "≤ 1700"],
@@ -691,7 +691,7 @@ async function act(action) {
   if (a === "import")
     return popup(
       "导入题库",
-      `<p>选择晴题 JSON，或从 <a href="https://github.com/ERRRC/xingcezhenti" target="_blank" rel="noopener">ERRRC/xingcezhenti</a> 下载的原版 ZIP。真题仅供个人学习，不可导出。</p><small>同 ID 会替换题目并清除旧试卷和练习记录，保留按题号保存的统计、笔记、收藏及难度。</small><input type="file" id="file" accept=".json,.zip">${btn("install", "确认导入", "primary")}`,
+      `<p>选择晴题 JSON，或从 <a href="https://github.com/ERRRC/xingcezhenti" target="_blank" rel="noopener">ERRRC/xingcezhenti</a> 下载的原版 ZIP。也可导入 <a href="https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce" target="_blank" rel="noopener">晴题版行测 ZIP</a>，包含配图与原许可。</p><small>同 ID 会替换题目并清除旧试卷和练习记录，保留按题号保存的统计、笔记、收藏及难度。</small><input type="file" id="file" accept=".json,.zip">${btn("install", "确认导入", "primary")}`,
     );
   if (a === "install") {
     const f = $("#file").files[0];

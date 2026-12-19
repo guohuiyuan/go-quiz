@@ -10,10 +10,14 @@ import (
 )
 
 func (s store) export(id, target string) ([]byte, error) {
-	if id == personal {
-		return nil, errors.New("上游行测真题仅供个人学习，禁止二次分发")
+	return s.buildPackage(id, target, false)
+}
+func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
+	if id == personal && !licensed {
+		return nil, errors.New("行测真题需要另行取得分发许可，仅限已获授权的发布者在命令行打包")
 	}
-	if target != "bilibili" && target != "douyin" {
+	archive := target == "bank" && id == personal
+	if !archive && target != "bilibili" && target != "douyin" {
 		return nil, errors.New("未知平台")
 	}
 	var raw, state []byte
@@ -33,12 +37,24 @@ func (s store) export(id, target string) ([]byte, error) {
 			b.Questions[i].Rating = l
 		}
 	}
-	data, err := json.Marshal(b)
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	p := appBank{Bank: b}
+	if id == personal {
+		if err := s.writeXingce(z, &p, archive); err != nil {
+			return nil, err
+		}
+		if archive {
+			if err := z.Close(); err != nil {
+				return nil, err
+			}
+			return buf.Bytes(), nil
+		}
+	}
+	data, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
-	var buf bytes.Buffer
-	z := zip.NewWriter(&buf)
 	dir := "web/"
 	if target == "douyin" {
 		dir = "canvas/"
@@ -56,13 +72,17 @@ func (s store) export(id, target string) ([]byte, error) {
 		}
 		name := strings.TrimPrefix(strings.TrimPrefix(f, dir), "web/")
 		if name == "bank.js" || name == "main.js" {
-			src = append(append([]byte("const packaged="), data...), append([]byte(";\n"), src...)...)
+			prefix := append([]byte("const packaged="), data...)
+			prefix = append(prefix, ";\n"...)
+			if len(p.Entries) > 0 {
+				prefix = append(prefix, `packaged.questions=packaged.entries.map(([q,p])=>({...packaged.questions[q],paper:packaged.papers[p]}));
+delete packaged.entries;
+delete packaged.papers;
+`...)
+			}
+			src = append(prefix, src...)
 		}
-		w, err := z.Create(name)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = w.Write(src); err != nil {
+		if err = addFile(z, name, src); err != nil {
 			return nil, err
 		}
 	}

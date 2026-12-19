@@ -35,15 +35,28 @@
 
 新 JSON 题库使用 `rating`。首次启动自动迁移旧数据库，保留原题序、练习进度、笔记、错题和收藏。旧版自定义题库的 `level` 1–8 和手动修订值依次对应 1000、1150、1300、1450、1600、1800、2000、2200 分。
 
-## 个人行测真题
+## 行测真题
 
-从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在晴题中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
+推荐从 [晴题题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入」直接选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
+
+也可从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在晴题中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
 
 导入时逐个核对每份模块文件声明的题数。首页和题库可切换「按题号去重」（默认）与「按原卷计数」。切换会改变专题、难度分段、浏览和抽题范围。按原卷计数时，同一道题在不同试卷中分别展示，允许重复抽到，题号相同的记录和难度仍共享。正确率按实际作答次数计算。
 
 真题没有公开作答统计，初始分由题干和解析长度、材料、公式图片、多选等特征粗估，按 10 分取整，见 [rating.go](rating.go)。同一题号在不同试卷里共用首次出现的估分和手动校准分。
 
-**[上游条款](https://github.com/ERRRC/xingcezhenti/blob/main/LICENSE)仅允许个人非商业学习，未经许可禁止二次分发。** 本项目不包含真题，导入的该库只能导出供个人学习的做题本，不能打包成分发作品。其他题库请自行核实分发权。
+按 [ERRRC 的原许可](https://github.com/ERRRC/xingcezhenti/blob/main/LICENSE)，普通用户可自行练习与导出个人做题本，未经另行授权不得二次分发或商用。真题及配图不适用程序的 AGPL v3。公开转换包的许可不向下载者转授。
+
+### 已获单独授权的发布者
+
+仅在分发许可包含相应用途的情况下，用独立的空数据库转换上游 ZIP。`-licensed` 是命令行打包时的显式确认，不授予任何权利，常规网页接口仍不开放真题打包。
+
+```sh
+go run . -db dist/conversion.db -import xingcezhenti.zip -licensed -export errrc-xingce
+python scripts/pack.py dist/errrc-xingce
+```
+
+输出目录中的 `bank.zip` 可在晴题中重新导入。包内的 `bank.json` 记录完整卷序及题目，`img/` 保存原图，`LICENSE` 保留原文。B 站和抖音包内按完整题目内容合并重复数据，启动时还原各卷题序，保留材料或解析不同的版本。图片均从包内加载。第二步需要下文所列的打包依赖，只进行本地转换与检查。
 
 ## 从源码运行
 
