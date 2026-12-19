@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 from urllib.request import urlopen
 
-revision = "bcb30cae5869ffab3572dfa00990baa95a54a2df"
+revision = "fcd423416191cbe0f73328162feb492581a3aa81"
 url = f"https://raw.githubusercontent.com/guohuiyuan/go-quiz-banks/{revision}/xingce/errrc-xingce.zip"
 dest = Path(__file__).resolve().parents[1] / "banks/errrc-xingce.zip"
 if len(sys.argv) > 1:
@@ -12,7 +12,7 @@ if len(sys.argv) > 1:
 else:
     with urlopen(url, timeout=120) as response:
         data = response.read()
-if sha256(data).hexdigest() != "043634064fb0f661c3978ebc9fa0eefde7583105f30de7b48dcbf05ea9a64ee2":
+if sha256(data).hexdigest() != "09c565b9fc1f65701d689e95bba051726f21bb4a21751221559589ad76dd54aa":
     raise ValueError("Unexpected bank checksum")
 dest.write_bytes(data)
 print("Verified", dest)

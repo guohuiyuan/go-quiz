@@ -91,7 +91,7 @@ go run . -import https://github.com/guohuiyuan/go-quiz-banks -mirror https://gh-
 
 导入时逐个核对每份模块文件声明的题数。首页和题库可切换「按题号去重」（默认）与「按原卷计数」。切换会改变专题、难度分段、浏览和抽题范围。按原卷计数时，同一道题在不同试卷中分别展示，允许重复抽到，题号相同的记录和难度仍共享。正确率按实际作答次数计算。
 
-真题没有公开作答统计，初始分由题干和解析长度、材料、公式图片、多选等特征粗估，按 10 分取整，见 [rating.go](rating.go)。同一题号在不同试卷里共用首次出现的估分和手动校准分。
+发行包与在线版使用[逐题标注版](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce)的分值。Codex 结合题干、选项、材料、配图和解析估分，供组卷参考，分值不代表实测正确率。去重后，1700 分及以下 2,336 题，1701–2000 分 629 题，2000 分以上 405 题。同题号跨卷同分。升级时仅对已知旧版官方库自动同步难度，保留个人校准、答题进度与历史。直接导入上游原始 Markdown 时仍使用 [rating.go](rating.go) 估分。
 
 按 [ERRRC 的原许可](https://github.com/ERRRC/xingcezhenti/blob/main/LICENSE)，普通用户可自行练习与导出个人做题本，未经另行授权不得二次分发或商用。真题及配图不适用程序的 AGPL v3。公开转换包的许可不向下载者转授。
 
@@ -158,7 +158,7 @@ docker build -t go-quiz .
 docker run --rm -p 127.0.0.1:8080:8080 -v go-quiz-data:/data go-quiz
 ```
 
-用浏览器打开 `http://127.0.0.1:8080/`。首次构建发行包会从固定的 [题库提交](https://github.com/guohuiyuan/go-quiz-banks/commit/bcb30cae5869ffab3572dfa00990baa95a54a2df) 下载并核验 SHA-256。仓库内不保存题库副本。
+用浏览器打开 `http://127.0.0.1:8080/`。首次构建发行包会从固定的 [题库提交](https://github.com/guohuiyuan/go-quiz-banks/commit/fcd423416191cbe0f73328162feb492581a3aa81) 下载并核验 SHA-256。仓库内不保存题库副本。
 
 ## 测试
 

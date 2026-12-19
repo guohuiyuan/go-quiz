@@ -60,8 +60,11 @@ func (s store) seed() error {
 		return err
 	}
 	var count int
-	if err = s.QueryRow("SELECT count(*) FROM banks WHERE id=?", personal).Scan(&count); err != nil || count != 0 {
+	if err = s.QueryRow("SELECT count(*) FROM banks WHERE id=?", personal).Scan(&count); err != nil {
 		return err
+	}
+	if count != 0 {
+		return s.syncBundledRatings(raw)
 	}
 	var previous string
 	err = s.QueryRow("SELECT v FROM preference WHERE k='current'").Scan(&previous)
