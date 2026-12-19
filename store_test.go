@@ -15,6 +15,7 @@ func TestAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	seedTest(t, s)
 	h := s.router("localhost")
 	call := func(method, url, body string, trusted bool, want int) string {
 		t.Helper()
@@ -29,30 +30,30 @@ func TestAPI(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-	call("POST", "/state/aptitude", "{}", false, 403)
+	call("POST", "/state/fixture", "{}", false, 403)
 	call("POST", "/remote/preview", "{}", false, 403)
 	call("POST", "/remote/commit", "{}", false, 403)
-	call("POST", "/pdf/aptitude", "{}", false, 403)
-	call("POST", "/pdf/aptitude", "{}", true, 400)
-	rawPDF := call("POST", "/pdf/aptitude", `{"ids":[2,0],"layout":"portrait","part":"questions"}`, true, 200)
+	call("POST", "/pdf/fixture", "{}", false, 403)
+	call("POST", "/pdf/fixture", "{}", true, 400)
+	rawPDF := call("POST", "/pdf/fixture", `{"ids":[2,0],"layout":"portrait","part":"questions"}`, true, 200)
 	if !strings.HasPrefix(rawPDF, "%PDF-") {
 		t.Fatal("expected PDF")
 	}
 	if !strings.Contains(call("GET", "/font-license", "", false, 200), "SIL OPEN FONT LICENSE") {
 		t.Fatal("font license missing")
 	}
-	call("POST", "/state/aptitude", "{", true, 400)
+	call("POST", "/state/fixture", "{", true, 400)
 	call("POST", "/import", "{}", true, 400)
 	call("GET", "/export/errrc-xingce/douyin", "", false, 400)
-	call("POST", "/state/aptitude", `{"levels":{"q1":1835},"run":{"pos":10},"history":[1],"note":"private-note"}`, true, 200)
-	original := call("GET", "/bank/aptitude", "", false, 200)
+	call("POST", "/state/fixture", `{"levels":{"q1":1835},"run":{"pos":10},"history":[1],"note":"private-note"}`, true, 200)
+	original := call("GET", "/bank/fixture", "", false, 200)
 	call("POST", "/import", original, true, 200)
-	state := call("GET", "/state/aptitude", "", false, 200)
+	state := call("GET", "/state/fixture", "", false, 200)
 	if strings.Contains(state, "history") || strings.Contains(state, "run") || !strings.Contains(state, "q1") {
 		t.Fatal(state)
 	}
 	for target, entry := range map[string]string{"bilibili": "bank.js", "douyin": "main.js"} {
-		raw := call("GET", "/export/aptitude/"+target, "", false, 200)
+		raw := call("GET", "/export/fixture/"+target, "", false, 200)
 		z, err := zip.NewReader(bytes.NewReader([]byte(raw)), int64(len(raw)))
 		if err != nil {
 			t.Fatal(err)
@@ -63,7 +64,7 @@ func TestAPI(t *testing.T) {
 		}
 		data, err := io.ReadAll(f)
 		f.Close()
-		if err != nil || !bytes.Contains(data, []byte(`"rating":1835`)) || bytes.Contains(data, []byte("private-note")) || bytes.Contains(data, []byte("初中数学")) {
+		if err != nil || !bytes.Contains(data, []byte(`"rating":1835`)) || bytes.Contains(data, []byte("private-note")) || bytes.Contains(data, []byte("private-value")) {
 			t.Fatal("invalid export")
 		}
 	}

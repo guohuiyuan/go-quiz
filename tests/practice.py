@@ -1,6 +1,7 @@
 """Regression tests for desktop SQLite, standalone Toy and Canvas exports."""
 
 import os
+from fixture import seed_test
 import subprocess
 import sys
 import tempfile
@@ -148,7 +149,7 @@ def practice():
     count(2)
     click("home")
     click("rank")
-    expect(page.locator("dialog")).to_contain_text("累计 2 / 24 题")
+    expect(page.locator("dialog")).to_contain_text("累计 2 / 12 题")
     click("close")
     click("prefs")
     click("resetProgress")
@@ -226,6 +227,7 @@ def canvas(root):
 with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     root = Path(temp)
     args = [Path(sys.argv[1]).resolve(), "-db", root / "quiz.db"]
+    seed_test(args, root)
     browser = pw.chromium.launch(channel=os.environ.get("CHANNEL"))
     errors = []
     page = browser.new_page(viewport={"width": 1150, "height": 820})
@@ -241,9 +243,9 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         server.terminate()
         logs = server.communicate()[1]
         assert not logs, logs
-    subprocess.run([*args, "-export", "aptitude", "-out", root], check=True)
+    subprocess.run([*args, "-export", "fixture", "-out", root], check=True)
     for target in ["bilibili", "douyin"]:
-        with zipfile.ZipFile(root / "aptitude" / (target + ".zip")) as z:
+        with zipfile.ZipFile(root / "fixture" / (target + ".zip")) as z:
             z.extractall(root / target)
     page.set_viewport_size({"width": 390, "height": 844})
     page.add_init_script("""window.sent=[];window.toy={

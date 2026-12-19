@@ -1,0 +1,13 @@
+.git
+.github
+dist
+release
+staging
+*.db*
+*.exe
+node_modules
+tests
+docs
+mobile
+artwork
+*.syso

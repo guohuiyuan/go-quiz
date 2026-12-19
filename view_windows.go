@@ -40,7 +40,7 @@ func desktop(url string) {
 	const spiGetWorkArea = 0x0030
 	user.NewProc("SystemParametersInfoW").Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0)
 	width, height := initialSize(dpi, uint(work.Right-work.Left), uint(work.Bottom-work.Top))
-	v := webview.NewWithOptions(webview.WebViewOptions{AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "晴题 · Go Quiz", Width: width, Height: height, Center: true, IconId: 1}})
+	v := webview.NewWithOptions(webview.WebViewOptions{AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "知晴 · Go Quiz", Width: width, Height: height, Center: true, IconId: 1}})
 	if v == nil {
 		log.Fatal("WebView2 初始化失败")
 	}

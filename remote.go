@@ -57,7 +57,7 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 		}
 		b, err := inspectBank(raw, "")
 		if err != nil {
-			return nil, fmt.Errorf("不是有效的晴题 JSON：%w", err)
+			return nil, fmt.Errorf("不是有效的知晴 JSON：%w", err)
 		}
 		return []bankOption{b}, nil
 	}
@@ -127,7 +127,7 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 
 type fetchFunc func(context.Context, remoteLink, int64) ([]byte, error)
 
-var noBank = errors.New("没有找到可用题库。请提供晴题 JSON、带图行测 ZIP 或原版行测仓库。")
+var noBank = errors.New("没有找到可用题库。请提供知晴 JSON、带图行测 ZIP 或原版行测仓库。")
 
 // Some Gitee repositories serve an HTML download page instead of a ZIP.
 // Resolve candidate paths from the public tree, never from arbitrary response URLs.

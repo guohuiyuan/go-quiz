@@ -1,0 +1,124 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, target: cli }
+          - { runner: ubuntu-24.04, target: linux }
+          - { runner: windows-latest, target: windows }
+          - { runner: macos-15, target: apple }
+          - { runner: macos-15-intel, target: intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - if: matrix.target == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev rpm squashfs-tools
+      - shell: bash
+        run: bash scripts/release.sh "${{ matrix.target }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ matrix.target }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - run: bash mobile/android.sh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEY_PASSWORD || '' }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-android
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bash mobile/ios.sh
+        env:
+          IOS_APP_ID: ${{ vars.IOS_APP_ID }}
+          IOS_CERTIFICATE_P12_BASE64: ${{ github.ref_type == 'tag' && secrets.IOS_CERTIFICATE_P12_BASE64 || '' }}
+          IOS_CERTIFICATE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.IOS_CERTIFICATE_PASSWORD || '' }}
+          IOS_PROVISION_PROFILE_BASE64: ${{ github.ref_type == 'tag' && secrets.IOS_PROVISION_PROFILE_BASE64 || '' }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-ios
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+  publish:
+    needs: [packages, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - name: Verify every archive before publishing
+        working-directory: release
+        run: |
+          set -euo pipefail
+          for f in *.tar.gz; do tar -tzf "$f" >/dev/null; done
+          for f in *.zip *.apk *.ipa; do unzip -tq "$f"; done
+          for ext in deb rpm AppImage dmg pkg; do ls *."$ext"; done
+          test "$(find . -name '*.tar.gz' | wc -l)" -eq 9
+          test "$(find . -name '*.zip' | wc -l)" -eq 3
+          sha256sum * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: checksums
+          path: release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: |
+            知晴 · [在线刷行测](https://guohuiyuan.github.io/go-quiz-banks/)
+            桌面端选 desktop，命令行选 cli。unsigned 移动包需签名后安装。
+            题源 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) · [题库原许可](https://github.com/guohuiyuan/go-quiz-banks/blob/main/xingce/LICENSE)

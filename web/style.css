@@ -1647,3 +1647,5 @@ dialog .split > .primary {
     padding-inline: 5px;
   }
 }
+
+body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }

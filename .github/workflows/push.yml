@@ -1,0 +1,57 @@
+name: 推送代码检查
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: go mod tidy && go generate -tags server ./...
+      - run: go vet -tags server ./... && go test -tags server ./...
+      - run: for file in web/*.js canvas/*.js minitool/*.js; do node --check "$file"; done
+      - uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.12.2
+          args: --build-tags=server --new-from-rev=HEAD~1 ./...
+      - name: Browser and offline exports
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install chromium
+          go build -tags server -o /tmp/quiz .
+          python3 tests/e2e.py /tmp/quiz
+          python3 tests/practice.py /tmp/quiz
+  tidy:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: go mod tidy && go generate -tags server ./... && go fmt ./...
+      - uses: peter-evans/create-pull-request@v8
+        if: success()
+        with:
+          branch: automation/go-tidy
+          title: "chore(lint) 更新模块和代码格式"
+          commit-message: "chore(lint) 更新模块和代码格式"
+          add-paths: |
+            go.mod
+            go.sum
+            *.go

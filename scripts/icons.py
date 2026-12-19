@@ -50,9 +50,9 @@ subprocess.run(
         "--icon",
         "web/favicon.ico",
         "--product-name",
-        "晴题",
+        "知晴",
         "--file-description",
-        "晴题 · Go Quiz",
+        "知晴 · Go Quiz",
     ],
     check=True,
 )

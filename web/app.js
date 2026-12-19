@@ -174,6 +174,11 @@ async function load(id) {
   $("header").innerHTML = "";
   await pending;
   banks = solo ? [packaged] : await request("/banks");
+  if (!banks.length) {
+    state = {};
+    main.innerHTML = `<section class="stack box"><img width="72" src="logo.png" alt=""><h2>知晴</h2><p>导入行测真题或自己的题库，开始练习。</p>${btn("import", "导入题库", "primary")}</section>`;
+    return;
+  }
   bank = solo
     ? packaged
     : await request("/bank/" + (banks.find((b) => b.id === id) || banks[0]).id);
@@ -216,7 +221,7 @@ function head() {
   document.body.classList.toggle("landing", view === "home");
   updateBar();
   $("header").innerHTML =
-    `<div><button class="brand" data-action="home"><img class="brand-logo" src="logo.png" alt="">晴题</button><nav>${Object.entries(
+    `<div><button class="brand" data-action="home"><img class="brand-logo" src="logo.png" alt="">知晴</button><nav>${Object.entries(
       nav,
     )
       .map(([k, n]) => btn(k, n, view === k ? "on" : "", k))
@@ -273,7 +278,7 @@ function home() {
  ${btn(current() ? "resume" : "setup:random", (current() ? `继续练习 · ${current().pos + 1}/${current().ids.length}` : "开始练习") + icon("arrow"), "primary")}
  <svg class="waves" viewBox="0 0 1200 65" preserveAspectRatio="none"><path opacity=".42" d="M0 13Q270 -20 620 27T1200 7V66H0Z"/><path opacity=".6" d="M0 14Q340 78 730 22T1200 27V66H0Z"/><path d="M0 29Q300 0 600 37T1200 26V66H0Z"/></svg></section>
  <div class="journal"><aside class="stack"><section class="box profile">
- <div class="identity">${solo ? avatar() : btn("profile", avatar(), "edit")}<div class="bio"><h2>${esc(nickname)}</h2><small>${personal() ? "真题自习室" : "晴题自习室"}</small></div></div>
+ <div class="identity">${solo ? avatar() : btn("profile", avatar(), "edit")}<div class="bio"><h2>${esc(nickname)}</h2><small>${personal() ? "真题自习室" : "知晴自习室"}</small></div></div>
  ${stats([
    [practiced, "已练习"],
    [subset("wrong").length, "错题"],
@@ -301,7 +306,7 @@ function home() {
    .join("")}</div></section>
  <section class="box chapters"><div class="split"><h2>专题训练</h2>${btn("directory", "题库目录", "compact on", "book")}</div>${list}</section>
  </div></div>
- <footer>晴题　·　${solo ? "github.com/guohuiyuan/go-quiz" : '<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>'}　·　程序 AGPL v3${personal() ? "　·　题库 ERRRC/xingcezhenti，适用原许可" : ""}</footer>`;
+ <footer>知晴　·　${solo ? "github.com/guohuiyuan/go-quiz" : '<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>'}　·　程序 AGPL v3${personal() ? "　·　题库 ERRRC/xingcezhenti，适用原许可" : ""}</footer>`;
 }
 const ranges = [
   [800, 1700, "≤ 1700"],
@@ -413,7 +418,7 @@ function bindPDF(selection) {
       else {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(await r.blob());
-        a.download = `晴题-${id}-${ids.length}题-${{ questions: "题目.pdf", answers: "答案.pdf", both: "双册.zip" }[opts.part]}`;
+        a.download = `知晴-${id}-${ids.length}题-${{ questions: "题目.pdf", answers: "答案.pdf", both: "双册.zip" }[opts.part]}`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         status.textContent = `已导出 ${ids.length} 题`;
@@ -682,7 +687,7 @@ function historyPage() {
 }
 function library() {
   const list = subset(view);
-  main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view] || "笔记本"} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
+  main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view] || "笔记本"} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo ? btn("package", "按平台打包", "on") : ""}${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
  ${view === "banks" && !solo ? switcher() : ""}
  ${distinct.length !== items().length ? `<small>${bankSize()}</small>${counter()}` : ""}
  ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
@@ -748,6 +753,7 @@ async function act(action) {
       "来源与许可",
       `<div class="text">${esc(bank.source)}\n\n${esc(bank.license)}</div>${solo ? "" : btn("fontLicense", "PDF 字体许可 · Noto Serif SC", "flat compact")}`,
     );
+  if (a === "package" && !solo) return packageDialog();
   if (a === "export") {
     await pending;
     return popup(

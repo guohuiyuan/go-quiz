@@ -104,7 +104,7 @@ func saveBooklet(name string, data []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(home, "Downloads", "晴题")
+	dir := filepath.Join(home, "Downloads", "知晴")
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return "", err
 	}

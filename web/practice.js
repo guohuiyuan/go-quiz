@@ -382,7 +382,7 @@ function saveCard(r) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = "#285947";
   ctx.font = "bold 32px sans-serif";
-  ctx.fillText("晴题  /  " + bank.title, 40, 64, 1020);
+  ctx.fillText("知晴  /  " + bank.title, 40, 64, 1020);
   ctx.font = "23px sans-serif";
   ctx.fillText(
     runLabel(r) + "　" + dateKey() + "　共 " + r.ids.length + " 题",
@@ -409,7 +409,7 @@ function saveCard(r) {
     y += Math.ceil(group.rows.length / cols) * 48 + 10;
   }
   canvas.toBlob((blob) =>
-    downloadBlob(blob, "晴题-答题卡-" + dateKey() + ".png"),
+    downloadBlob(blob, "知晴-答题卡-" + dateKey() + ".png"),
   );
 }
 function extraReport(r) {
@@ -602,7 +602,7 @@ function practiceAction(a, x, r, q) {
     case "help":
       popup(
         "使用帮助",
-        `<div class="stack"><p>按章节或原卷入门，用二刷回顾标记题，用冲刺集中练习错题。答题时左右滑动翻页，也可点答题卡跳题。</p><p>背诵时先回忆再显示答案，背题时直接看解析。两种模式均不影响正确率与排名。</p><p>晴题免费开源 · AGPL v3</p>${feedbackLink()}${btn("about", "题库来源与许可", "compact")}</div>`,
+        `<div class="stack"><p>按章节或原卷入门，用二刷回顾标记题，用冲刺集中练习错题。答题时左右滑动翻页，也可点答题卡跳题。</p><p>背诵时先回忆再显示答案，背题时直接看解析。两种模式均不影响正确率与排名。</p><p>知晴免费开源 · AGPL v3</p>${feedbackLink()}${btn("about", "题库来源与许可", "compact")}</div>`,
       );
       break;
     case "directory":
@@ -664,7 +664,7 @@ function practiceAction(a, x, r, q) {
           [`${bank.title} (${bank.id})\n${q.id} · ${q.section}\n${text}\n`],
           { type: "text/plain;charset=utf-8" },
         ),
-        "晴题纠错-" + q.id + ".txt",
+        "知晴纠错-" + q.id + ".txt",
       );
       break;
     }

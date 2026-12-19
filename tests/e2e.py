@@ -1,6 +1,7 @@
 """Run with a fresh SQLite database and Chromium (or set CHANNEL=msedge)."""
 
 import os
+from fixture import seed_test
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +18,7 @@ def click(action):
 
 
 def test_quiz():
-    expect(page.locator(".hero")).to_contain_text("行测轻练")
+    expect(page.locator(".hero")).to_contain_text("临时测试")
     assert page.locator(".modes button").first.evaluate(
         "e=>parseFloat(getComputedStyle(e).fontSize) >= 16"
     )
@@ -32,7 +33,7 @@ def test_quiz():
     click("close")
     click("range:0")
     expect(page.locator("#max")).to_have_value("1700")
-    expect(page.locator("#matched")).to_contain_text("匹配 21 题")
+    expect(page.locator("#matched")).to_contain_text("匹配 10 题")
     page.fill("#min", "1701")
     expect(page.locator('[data-action="start:random"]')).to_be_disabled()
     click("close")
@@ -56,9 +57,9 @@ def test_quiz():
     click("finish")
     expect(page.locator("main")).to_contain_text("50%")
     click("wrong")
-    expect(page.locator("#results")).to_contain_text("一列车")
+    expect(page.locator("#results")).to_contain_text("模拟题 1")
     click("fav")
-    expect(page.locator("#results")).to_contain_text("一列车")
+    expect(page.locator("#results")).to_contain_text("模拟题 1")
     click("home")
     click("setup:exam")
     page.fill("#min", "2001")
@@ -89,14 +90,14 @@ def test_pdf(url):
     click("setup:exam")
     expect(page.locator("#order")).to_have_value("random")
     page.fill("#count", "5")
-    with page.expect_request("**/pdf/aptitude") as sent, page.expect_download() as dl:
+    with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
     ids = sent.value.post_data_json["ids"]
     assert len(set(ids)) == 5 and dl.value.path().read_bytes().startswith(b"%PDF-")
     page.select_option("#part", "both")
     page.select_option("#layout", "quick")
     page.check("#explain")
-    with page.expect_request("**/pdf/aptitude") as sent, page.expect_download() as dl:
+    with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
     assert sent.value.post_data_json["ids"] == ids
     with zipfile.ZipFile(dl.value.path()) as z:
@@ -112,7 +113,7 @@ def test_pdf(url):
     click("finish")
     click("currentPDF")
     page.select_option("#part", "answers")
-    with page.expect_request("**/pdf/aptitude") as sent, page.expect_download() as dl:
+    with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
     assert sent.value.post_data_json["ids"] == ids
     assert dl.value.path().read_bytes().startswith(b"%PDF-")
@@ -157,8 +158,8 @@ def test_server(url):
     page.locator(".portrait").evaluate("e=>e.decode()")
     assert page.locator(".portrait").evaluate("e=>e.naturalWidth") > 800
     test_quiz()
-    page.select_option("#switch", "junior-math")
-    expect(page.locator(".hero")).to_contain_text("初中数学")
+    page.select_option("#switch", "other")
+    expect(page.locator(".hero")).to_contain_text("多选测试")
     click("setup:book")
     page.select_option("#section", "代数")
     page.fill("#min", "1230")
@@ -174,12 +175,20 @@ def test_server(url):
     expect(page.locator("[data-action=rate]")).to_contain_text("1835 分")
     click("home")
     click("banks")
+    click("package")
+    page.uncheck('[data-platform="douyin"]:checked')
+    page.check('[data-platform="xiaohongshu"][value="fixture"]')
+    with page.expect_download() as package:
+        page.click("#makePackages")
+    with zipfile.ZipFile(package.value.path()) as z:
+        assert sorted(z.namelist()) == ["fixture/xiaohongshu.zip", "other/bilibili.zip", "other/xiaohongshu.zip"]
+    click("close")
     click("export")
     with page.expect_download() as download:
         page.locator("a[download]").first.click()
     with zipfile.ZipFile(download.value.path()) as z:
         data = z.read("bank.js").decode()
-        assert '"rating":1835' in data and "行测轻练" not in data
+        assert '"rating":1835' in data and "临时测试" not in data
     click("close")
     if os.getenv("XINGCE_ZIP"):
         click("import")
@@ -235,6 +244,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     root = Path(tmp)
     db = root / "test.db"
     args = [binary, "-db", db]
+    seed_test(args, root)
     browser = pw.chromium.launch(channel=os.environ.get("CHANNEL"))
     page = browser.new_page(viewport={"width": 1180, "height": 820})
     page.set_default_timeout(7000)
@@ -249,9 +259,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         s.terminate()
         logs = s.communicate()[1]
         assert not logs, logs
-    subprocess.run([*args, "-export", "aptitude", "-out", root], check=True)
+    subprocess.run([*args, "-export", "fixture", "-out", root], check=True)
     page.set_viewport_size({"width": 390, "height": 844})
-    with zipfile.ZipFile(root / "aptitude" / "bilibili.zip") as z:
+    with zipfile.ZipFile(root / "fixture" / "bilibili.zip") as z:
         assert "import.js" not in z.namelist()
         assert b"import.js" not in z.read("index.html")
         z.extractall(root / "toy")

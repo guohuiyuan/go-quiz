@@ -1,0 +1,136 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #1c3028;
+  background: #f6f3eb;
+  font:
+    16px/1.6 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 650px;
+  margin: auto;
+  padding: calc(18px + env(safe-area-inset-top)) 16px
+    calc(30px + env(safe-area-inset-bottom));
+}
+header,
+nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  margin-bottom: 20px;
+  color: #994127;
+}
+img {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+}
+h1 {
+  font-size: 23px;
+  margin: 0;
+  color: #1c3028;
+}
+h2 {
+  font-size: 19px;
+}
+section {
+  padding: 18px;
+  background: #fffef9;
+  border: 1px solid #e2ddce;
+  border-radius: 16px;
+}
+button {
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid #c5c5b5;
+  background: #fffef9;
+  color: #285947;
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  margin: 9px 0;
+}
+button[hidden] {
+  display: none;
+}
+button.active,
+.primary {
+  background: #285947;
+  color: white;
+  border-color: #285947;
+}
+button.answer {
+  background: #d9efce;
+  color: #1d503d;
+  border: 1px solid #448057;
+}
+button.bad {
+  background: #fce2d5;
+  color: #9f391a;
+}
+button:disabled {
+  cursor: auto;
+}
+#record,
+details,
+small {
+  font-size: 14px;
+  color: #586258;
+}
+#record {
+  margin: 13px 0;
+}
+details {
+  margin-top: 20px;
+}
+nav > * {
+  flex: 1;
+}
+#board p {
+  overflow-wrap: anywhere;
+}
+
+select {
+  width: 100%;
+  margin: 6px 0 16px;
+  border: 1px solid #c5c5b5;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 16px;
+  background: white;
+  color: #285947;
+}
+#practice img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  border-radius: 0;
+  margin: 7px auto;
+  background: white;
+}
+#practice .formula {
+  display: inline-block;
+  max-height: 2em;
+  vertical-align: middle;
+  margin: 0 2px;
+}
+#practice,
+#source {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#practice button {
+  text-align: left;
+}
+#practice .primary,
+#practice nav button {
+  text-align: center;
+}

@@ -15,8 +15,9 @@ func TestBooklet(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	seedTest(t, s)
 	for name := range styles {
-		data, err := s.booklet("aptitude", pdfRequest{IDs: []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, Layout: name, Part: "both", Explain: true})
+		data, err := s.booklet("fixture", pdfRequest{IDs: []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}, Layout: name, Part: "both", Explain: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -31,7 +32,7 @@ func TestBooklet(t *testing.T) {
 		}
 	}
 	for _, ids := range [][]int{nil, {-1}, {1, 1}, {99}} {
-		if _, err = s.booklet("aptitude", pdfRequest{IDs: ids, Layout: "wide", Part: "questions"}); err == nil {
+		if _, err = s.booklet("fixture", pdfRequest{IDs: ids, Layout: "wide", Part: "questions"}); err == nil {
 			t.Fatal(ids)
 		}
 	}

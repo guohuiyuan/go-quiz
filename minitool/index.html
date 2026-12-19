@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>知晴 · 练习</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./bank.js"></script>
+    <script defer src="./practice.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="./logo.png" alt="" />
+        <div>
+          <b>知晴</b>
+          <h1 id="title">正在打开题库…</h1>
+        </div>
+      </header>
+      <label id="volume" hidden>试卷<select id="paper"></select></label>
+      <section id="practice"></section>
+      <div id="record" role="status"></div>
+      <button hidden id="ranking">刷题量排行榜</button>
+      <section id="board" hidden></section>
+      <details>
+        <summary>题库与许可</summary>
+        <p id="source"></p>
+      </details>
+    </main>
+  </body>
+</html>

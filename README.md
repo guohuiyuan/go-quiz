@@ -1,33 +1,33 @@
-# 晴题 · Go Quiz
+# 知晴 · Go Quiz
 
-用 Go、WebView 和 SQLite 做的离线刷题工具。选一本题库，按章节、原卷和难度练习，也可以把有分发权的题库分别打包为 B 站 Toy 和抖音小站。
+用 Go、WebView 和 SQLite 做的离线刷题工具。选一本题库，按章节、原卷和难度练习，也可以把有分发权的题库分别打包为 B 站 Toy、抖音小站和小红书小工具。
 
-![晴题首页](docs/home.png)
+![知晴首页](docs/home.png)
 
 ## 快速开始
 
-在 [GitHub Actions](https://github.com/guohuiyuan/go-quiz/actions/workflows/build.yml) 的成功构建中下载对应平台的产物。Windows 需要 WebView2 Runtime。macOS 和 Linux 解压后可用 `chmod +x go-quiz` 赋予执行权限，二进制未签名。移动设备可用导出的独立网页，或使用两个平台的作品。当前没有 Android / iOS 原生安装包。
+在 [GitHub Actions](https://github.com/guohuiyuan/go-quiz/actions/workflows/release.yml) 的成功构建中下载对应平台的产物。Windows 需要 WebView2 Runtime。macOS 和 Linux 解压后可用 `chmod +x go-quiz` 赋予执行权限，二进制未签名。移动端用系统 WebView 连接进程内的 Go 服务和 SQLite。带 unsigned 的 APK 和 IPA 需自行签名后安装。移动端保存 PDF、下载 ZIP 推荐使用电脑。
 
 点击首页左侧头像，可以设置本机昵称和头像（PNG、JPEG 或 WebP，最大 3 MiB）。头像、昵称和作答记录不会进入导出作品。
 
-打开后可直接练习内置的 [行测轻练、初中数学](https://github.com/guohuiyuan/go-quiz-banks)。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
+[在线刷行测真题](https://guohuiyuan.github.io/go-quiz-banks/) · [下载应用](https://github.com/guohuiyuan/go-quiz/releases) · [题库仓库](https://github.com/guohuiyuan/go-quiz-banks)。发行包内置行测真题，源码运行时可先执行 `python scripts/bank.py`，也可启动后手动导入。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
 
-- 点「导入 → 链接导入」读取公开仓库，或在「本地文件」中选择晴题 JSON、行测 ZIP。从本地文件导入同 ID 题库时会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
+- 点「导入 → 链接导入」读取公开仓库，或在「本地文件」中选择知晴 JSON、行测 ZIP。从本地文件导入同 ID 题库时会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
 - 点「顺序练习」或「随机练习」，按章节、原卷、题型、难度和练习记录筛选。单选、判断可在设置中开启点选即提交，多选需要确认。
 - 点「按难度组卷 / PDF」填写 800–4000 之间的难度分上下限、题量和时长。默认随机无放回抽题，也能按题库顺序或难度升序选题，考试交卷后显示成绩与逐题解析。暂存后计时继续，超时后在作答页自动交卷。记录保留最近 20 组。
 - 题库里可搜索题目并校准难度。可按分数升序或降序浏览。答题页点击分数也能修改。修改结果用于后续抽题与导出。
 
 ## 从 GitHub 或 Gitee 一键导入
 
-1. 在桌面端或本机网页点「导入」，粘贴仓库首页链接，例如 [https://github.com/guohuiyuan/go-quiz-banks](https://github.com/guohuiyuan/go-quiz-banks)。也可以点「晴题题库仓库」自动填入。
-2. 点「一键导入」。晴题会扫描默认分支的各层目录，一次导入所有识别出的题库。完成页会逐一显示题量、去重数和安装结果。回到首页用题库下拉框切换。
+1. 在桌面端或本机网页点「导入」，粘贴仓库首页链接，例如 [https://github.com/guohuiyuan/go-quiz-banks](https://github.com/guohuiyuan/go-quiz-banks)。也可以点「知晴题库仓库」自动填入。
+2. 点「一键导入」。知晴会扫描默认分支的各层目录，一次导入所有识别出的题库。完成页会逐一显示题量、去重数和安装结果。回到首页用题库下拉框切换。
 3. 内容相同会保留进度。同 ID 有更新时统一确认一次，更新会清除该题库的当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记与手动难度。同一仓库内有多个不同版本共用 ID 时会跳过冲突项。
 
 ![仓库首页链接批量导入结果](docs/import.png)
 
 GitHub 默认直连，可选 GH-Proxy 或自定义 HTTPS 镜像前缀。自定义服务须支持「前缀 + 完整下载 URL」格式。镜像能看到下载地址并提供文件，请只选信任的服务。成功后记住线路，Gitee 始终直连。
 
-仓库应包含晴题 JSON 或行测题库 ZIP。也支持 [ERRRC/xingcezhenti 原仓库](https://github.com/ERRRC/xingcezhenti)、单独文件和 Raw 链接。单次下载上限 64 MiB。无需提供密码或令牌。导出的 B 站 Toy 和抖音小站只含所选题库，不提供远程导入。
+仓库应包含知晴 JSON 或行测题库 ZIP。也支持 [ERRRC/xingcezhenti 原仓库](https://github.com/ERRRC/xingcezhenti)、单独文件和 Raw 链接。单次下载上限 64 MiB。无需提供密码或令牌。导出的 B 站 Toy 和抖音小站只含所选题库，不提供远程导入。
 
 命令行默认安装全部题库，会直接更新同 ID 内容。若只需要一个，可追加 `-bank-id errrc-xingce`。
 
@@ -55,7 +55,7 @@ go run . -import https://github.com/guohuiyuan/go-quiz-banks -mirror https://gh-
 
 每个题库分别计算累计提交过的不同题号数。答错也算一次，同题重练和跨卷重复不重复累计。未答、背题、背诵和双人 PK 不计入。桌面和独立网页展示本机每日榜，每天按题号去重。
 
-在支持排行榜的 B 站 Toy 宿主中，晴题使用 [Toy SDK](https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js) 的 1 号榜展示玩家总榜和个人名次。为每个题库发布独立作品，按分数从高到低排名。玩家可点「提交刷题量」，或主动开启每组完成后自动提交。应用只传累计题数，排名由平台返回。计数基于本地记录，不提供跨设备进度合并或服务端防作弊。离线时可继续做题，联网后可手动提交。
+在支持排行榜的 B 站 Toy 宿主中，知晴使用 [Toy SDK](https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js) 的 1 号榜展示玩家总榜和个人名次。为每个题库发布独立作品，按分数从高到低排名。玩家可点「提交刷题量」，或主动开启每组完成后自动提交。应用只传累计题数，排名由平台返回。计数基于本地记录，不提供跨设备进度合并或服务端防作弊。离线时可继续做题，联网后可手动提交。
 
 抖音小站为独立 Canvas 轻量版，提供逐题练习、整组交卷后复盘、背诵和难度筛选。桌面版的 PDF、资料管理及 B 站排行榜不随抖音包发布。
 
@@ -65,11 +65,11 @@ go run . -import https://github.com/guohuiyuan/go-quiz-banks -mirror https://gh-
 
 - A4 竖版每页最多 3 题，横版每页 1 题，A4 速刷版每页最多 7 题。长材料、图表和解析按实际长度续页。
 - 可单独导出题目册、答案册，或选择双册 ZIP。双册使用同一份分页表，目录可跳转，答题位置与页码一一对应。需要详细解析时建议选双册并勾选「答案册附详细解析」。
-- 桌面版自动写入用户目录下的 `Downloads/晴题`，显示完整保存路径。网页端通过浏览器下载。B 站和抖音作品独立运行，不包含本地 PDF 服务。
+- 桌面版自动写入用户目录下的 `Downloads/知晴`，显示完整保存路径。网页端通过浏览器下载。B 站和抖音作品独立运行，不包含本地 PDF 服务。
 
 ## 如何按难度分练习
 
-借鉴[灵茶山艾府的科学刷题方法](https://leetcode.cn/discuss/post/3141566/ru-he-ke-xue-shua-ti-by-endlesscheng-q3yd/)，晴题把专题和随机训练放在首页。
+借鉴[灵茶山艾府的科学刷题方法](https://leetcode.cn/discuss/post/3141566/ru-he-ke-xue-shua-ti-by-endlesscheng-q3yd/)，知晴把专题和随机训练放在首页。
 
 1. 先选一个专题，按分数从低到高练习。可以先把上限设为 1700，再逐渐提高。练整卷时选择原始顺序。
 2. 隔一段时间回到「分段练习」，按 ≤1700、1701–2000、>2000 随机抽题。也可以输入任意整数区间，例如 1450–1650。两个端点都计入范围，随机练习和考试在判分前隐藏章节和考点。
@@ -79,9 +79,9 @@ go run . -import https://github.com/guohuiyuan/go-quiz-banks -mirror https://gh-
 
 ## 行测真题
 
-点「导入 → 行测真题 ZIP → 读取题库」即可预览。也可以从 [晴题题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入 → 本地文件」选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
+点「导入 → 行测真题 ZIP → 读取题库」即可预览。也可以从 [知晴题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入 → 本地文件」选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
 
-也可从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在晴题中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
+也可从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在知晴中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
 
 导入时逐个核对每份模块文件声明的题数。首页和题库可切换「按题号去重」（默认）与「按原卷计数」。切换会改变专题、难度分段、浏览和抽题范围。按原卷计数时，同一道题在不同试卷中分别展示，允许重复抽到，题号相同的记录和难度仍共享。正确率按实际作答次数计算。
 
@@ -91,14 +91,14 @@ go run . -import https://github.com/guohuiyuan/go-quiz-banks -mirror https://gh-
 
 ### 已获单独授权的发布者
 
-仅在分发许可包含相应用途的情况下，用独立的空数据库转换上游 ZIP。`-licensed` 是命令行打包时的显式确认，不授予任何权利，常规网页接口仍不开放真题打包。
+仅在分发许可包含相应用途的情况下，用独立的空数据库转换上游 ZIP。`-licensed` 是命令行打包时的显式确认，不授予任何权利，按平台打包只生成本地素材，不会提交投稿。
 
 ```sh
 go run . -db dist/conversion.db -import xingcezhenti.zip -licensed -export errrc-xingce
 python scripts/pack.py dist/errrc-xingce
 ```
 
-输出目录中的 `bank.zip` 可在晴题中重新导入。包内的 `bank.json` 记录完整卷序及题目，`img/` 保存原图，`LICENSE` 保留原文。B 站和抖音包内按完整题目内容合并重复数据，启动时还原各卷题序，保留材料或解析不同的版本。图片均从包内加载。第二步需要下文所列的打包依赖，只进行本地转换与检查。
+输出目录中的 `bank.zip` 可在知晴中重新导入。包内的 `bank.json` 记录完整卷序及题目，`img/` 保存原图，`LICENSE` 保留原文。B 站和抖音包内按完整题目内容合并重复数据，启动时还原各卷题序，保留材料或解析不同的版本。图片均从包内加载。第二步需要下文所列的打包依赖，只进行本地转换与检查。
 
 ## 从源码运行
 
@@ -110,15 +110,17 @@ go run . -serve -port 8732
 go build -tags server -o quiz-server .
 ```
 
-第二行只在本机 127.0.0.1 启动网页服务。第三行构建无需桌面依赖的版本，运行时加 `-serve`。使用 `-db 文件名` 可指定独立数据库。Windows 窗口版构建见 [工作流](.github/workflows/build.yml)。
+第二行只在本机 127.0.0.1 启动网页服务。第三行构建无需桌面依赖的版本，运行时加 `-serve`。使用 `-db 文件名` 可指定独立数据库。Windows 窗口版构建见 [工作流](.github/workflows/release.yml)。
 
-## 每个题库独立导出
+## 按平台选题库
+
+打开「题库 → 按平台打包」，分别勾选 B 站 Toy、抖音小站和小红书小工具需要的题库。可下载合集或保存 JSON 清单交给 `-plan`。清单中的每个平台对应题库 ID 数组，留空即跳过。小红书按整卷分册，每册独立保存进度。打包只在本地完成。行测来源与许可随包保留，现有免费发布许可覆盖 B 站 Toy 和抖音小站，小红书须单独确认授权后发布。
 
 题库页的「导出作品」提供 B 站网页 ZIP 和抖音 Canvas 源码 ZIP。批量整理投稿素材推荐使用命令行。以下命令在仓库根目录执行。
 
 ```sh
-go run . -export aptitude
-go run . -export junior-math
+python scripts/bank.py
+go run . -plan platforms.example.json -out dist
 go run . -import /path/to/my-bank.json -export my-bank
 ```
 
@@ -129,11 +131,28 @@ go run . -import /path/to/my-bank.json -export my-bank
 ```sh
 python -m pip install playwright
 python -m playwright install chromium
-python scripts/pack.py dist/aptitude
-python scripts/pack.py dist/junior-math
+python scripts/pack.py dist/errrc-xingce
 ```
 
 使用系统 Edge 可省略下载 Chromium，打包命令加 `--channel msedge`。CLI 不在 PATH 时加 `--cli 完整路径`。只要 B 站素材可加 `--bili-only`。脚本调用官方 template、check、pack，生成以 game.js 为入口的 `game.zip`、两张封面、图标与 `publish.json`，不会上传。可用 [toy-publish](https://github.com/guohuiyuan/toy-publish) 做本地校验。投稿前在平台模拟器和目标设备检查交互与排版，并核对账号、作品名和 slug。修改程序后分发时请同步维护可获得的对应源代码。
+
+## 构建和发布
+
+[Release](.github/workflows/release.yml) 在推送 `v*` 标签时生成版本包。所有平台成功且归档通过检查后，才会上传 GitHub Release 和 `SHA256SUMS`。带连字符的版本标为预发布。手动选择分支运行只生成 Actions 构件，适合试打包。
+
+- `desktop` 提供 Windows x64 ZIP、Linux x64 压缩包、DEB、RPM、AppImage，以及 macOS Intel 和 Apple 芯片版 DMG、PKG、压缩包。Linux 需要 GTK3 和 WebKitGTK 4.1。
+- `cli` 包含 Linux、Windows、macOS 的命令行与网页服务。Linux 另有 32 位及 ARM 版本。
+- Android ARM64 默认生成 unsigned APK。标签构建支持仓库密钥 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`，可另设 `ANDROID_KEY_PASSWORD` 和变量 `ANDROID_KEY_ALIAS`。
+- iOS ARM64 默认生成 unsigned IPA。要追加签名版，配置变量 `IOS_APP_ID` 和密钥 `IOS_CERTIFICATE_P12_BASE64`、`IOS_CERTIFICATE_PASSWORD`、`IOS_PROVISION_PROFILE_BASE64`，使用匹配的显式 App ID。
+- 主分支与 PR 检查模块、Go、前端和浏览器测试。`nightly.yml` 构建各平台可执行文件，`ios.yml` 单独检查 IPA。`pull-policy.yml` 沿用上游标题规则，含 `.go` 的 PR 会被关闭。
+- Docker 并行构建 linux/amd64 与 linux/arm64。只有配置 `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 才推送 Docker Hub。镜像默认空库，启动后导入题库。服务没有用户认证，只绑定本机端口使用，勿暴露到公网。
+
+```sh
+docker build -t go-quiz .
+docker run --rm -p 127.0.0.1:8080:8080 -v go-quiz-data:/data go-quiz
+```
+
+用浏览器打开 `http://127.0.0.1:8080/`。首次构建发行包会从固定的 [题库提交](https://github.com/guohuiyuan/go-quiz-banks/commit/bcb30cae5869ffab3572dfa00990baa95a54a2df) 下载并核验 SHA-256。仓库内不保存题库副本。
 
 ## 测试
 
@@ -153,4 +172,4 @@ E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可�
 
 PDF 内嵌 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 的 400 字重，采用 [SIL Open Font License 1.1](fonts/OFL.txt)，可在「来源与许可」查看。
 
-界面采用米白、松绿与朱红配色，樱花与浮动导航参考 [astro-koharu](https://github.com/cosZone/astro-koharu)，海边列车横幅使用 ImageGen 生成。交互参考 [Shiroha Quiz](https://github.com/reiqr/shiroha-quiz)，桌面技术参考 [go-music-dl](https://github.com/guohuiyuan/go-music-dl)。程序与内置原创题采用 [GNU AGPL v3](LICENSE)，导入内容遵循各自许可。
+界面采用米白、松绿与朱红配色，樱花与浮动导航参考 [astro-koharu](https://github.com/cosZone/astro-koharu)，海边列车横幅使用 ImageGen 生成。交互参考 [Shiroha Quiz](https://github.com/reiqr/shiroha-quiz)，桌面技术参考 [go-music-dl](https://github.com/guohuiyuan/go-music-dl)。程序采用 [GNU AGPL v3](LICENSE)，导入内容遵循各自许可。

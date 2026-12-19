@@ -12,7 +12,6 @@ import (
 	"io"
 	"io/fs"
 	"log"
-	_ "modernc.org/sqlite"
 	"net"
 	"net/http"
 	"os"
@@ -21,13 +20,13 @@ import (
 	"time"
 )
 
-//go:embed web/* banks/*.json canvas/* LICENSE fonts/OFL.txt
+//go:embed minitool/* web/* banks/* canvas/* LICENSE fonts/OFL.txt
 var bundle embed.FS
 
 type store struct{ *sql.DB }
 
 func openStore(file string) (store, error) {
-	db, err := sql.Open("sqlite", file)
+	db, err := sql.Open(sqlDriver, file)
 	s := store{db}
 	if err != nil {
 		return s, err
@@ -40,25 +39,41 @@ func openStore(file string) (store, error) {
 	if err != nil {
 		return s, err
 	}
-	files, _ := fs.Glob(bundle, "banks/*.json")
-	defaults := map[string]map[string]Question{}
-	for _, file := range files {
-		data, _ := bundle.ReadFile(file)
-		b, _, err := decode(data)
-		if err != nil {
-			return s, err
-		}
-		defaults[b.ID] = map[string]Question{}
-		for _, q := range b.Questions {
-			defaults[b.ID][q.ID] = q
-		}
-		_, err = db.Exec("INSERT OR IGNORE INTO banks(id,title,n,body) VALUES (?,?,?,?)", b.ID, b.Title, len(b.Questions), data)
-		if err != nil {
-			return s, err
-		}
-	}
-	return s, s.migrateRatings(defaults)
+	return s, s.migrateRatings(nil)
 }
+
+// Match retired factory ID/title pairs only. Keep their rows and progress in SQLite.
+func retired(id, title string) bool {
+	switch fmt.Sprintf("%x", sha256.Sum256([]byte(id+"\x00"+title))) {
+	case "e52f8d6c0088a400ff3f36a7748edc5efb1e2f16a6593af1c7a9bfea0a962564", "e90ea9cf7a538197a5c0848e61660f0154ae75a949806c6c55b6715259fea3c6":
+		return true
+	}
+	return false
+}
+
+func (s store) seed() error {
+	raw, err := bundle.ReadFile("banks/errrc-xingce.zip")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var count int
+	if err = s.QueryRow("SELECT count(*) FROM banks WHERE id=?", personal).Scan(&count); err != nil || count != 0 {
+		return err
+	}
+	var previous string
+	err = s.QueryRow("SELECT v FROM preference WHERE k='current'").Scan(&previous)
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
+	if _, err = s.install(raw); err == nil && previous != "" {
+		_, err = s.Exec("UPDATE preference SET v=? WHERE k='current'", previous)
+	}
+	return err
+}
+
 func (s store) install(data []byte) (Bank, error) {
 	b, assets, err := decode(data)
 	if err != nil {
@@ -111,6 +126,7 @@ func (s store) router(host string) http.Handler {
 	mux := http.NewServeMux()
 	s.profileRoutes(mux)
 	s.remoteRoutes(mux, downloadBank)
+	mux.HandleFunc("POST /packages", s.packagesHandler)
 	mux.HandleFunc("POST /pdf/{id}", s.pdfHandler)
 	mux.HandleFunc("GET /font-license", func(w http.ResponseWriter, r *http.Request) {
 		data, _ := bundle.ReadFile("fonts/OFL.txt")
@@ -126,13 +142,16 @@ func (s store) router(host string) http.Handler {
 			return
 		}
 		defer rows.Close()
-		var list []any
+		list := []any{}
 		for rows.Next() {
 			var id, title string
 			var n int
 			if err = rows.Scan(&id, &title, &n); err != nil {
 				http.Error(w, err.Error(), 500)
 				return
+			}
+			if retired(id, title) {
+				continue
 			}
 			list = append(list, map[string]any{"id": id, "title": title, "n": n})
 		}
@@ -220,10 +239,15 @@ func main() {
 	imp := flag.String("import", "", "bank JSON, ZIP or public GitHub/Gitee URL")
 	mirror := flag.String("mirror", "", "GitHub HTTPS mirror prefix")
 	choose := flag.String("bank-id", "", "select a bank from a repository URL")
+	plan := flag.String("plan", "", "JSON mapping platforms to bank IDs for local packaging")
 	id := flag.String("export", "", "export one bank by id")
 	out := flag.String("out", "dist", "output folder")
 	licensed := flag.Bool("licensed", false, "confirm separate permission to package ERRRC data (CLI export only)")
+	publicHost := flag.String("public-host", "", "server only: bind all interfaces and require this exact Host header")
 	flag.Parse()
+	if *publicHost != "" && (!*serve || *port == 0 || strings.ContainsAny(*publicHost, "/ \\?#")) {
+		log.Fatal("-public-host requires -serve, -port and a valid host[:port]")
+	}
 	if err = os.MkdirAll(filepath.Dir(*file), 0700); err != nil {
 		log.Fatal(err)
 	}
@@ -232,6 +256,11 @@ func main() {
 		log.Fatal(err)
 	}
 	defer s.Close()
+	if *imp == "" {
+		if err = s.seed(); err != nil {
+			log.Fatal(err)
+		}
+	}
 	if *imp != "" {
 		if strings.Contains(*imp, "://") || strings.HasPrefix(*imp, "github.com/") || strings.HasPrefix(*imp, "gitee.com/") {
 			results, err := s.importLink(context.Background(), *imp, *mirror, *choose)
@@ -261,9 +290,35 @@ func main() {
 			}
 			fmt.Println(b.ID, len(b.Questions))
 		}
-		if *id == "" && !*serve {
+		if *id == "" && *plan == "" && !*serve {
 			return
 		}
+	}
+	if *plan != "" {
+		if *id != "" {
+			log.Fatal("请分别使用 -plan 和 -export")
+		}
+		file, err := os.Open(*plan)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer file.Close()
+		jobs, err := readJobs(file)
+		if err != nil {
+			log.Fatal(err)
+		}
+		err = s.buildJobs(jobs, func(path string, data []byte) error {
+			name := filepath.Join(*out, filepath.FromSlash(path))
+			if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
+				return err
+			}
+			fmt.Println(name)
+			return os.WriteFile(name, data, 0644)
+		})
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
 	}
 	if *id != "" {
 		targets := []string{"bilibili", "douyin"}
@@ -287,11 +342,18 @@ func main() {
 		}
 		return
 	}
-	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	addr := "127.0.0.1"
+	if *publicHost != "" {
+		addr = "0.0.0.0"
+	}
+	l, err := net.Listen("tcp", fmt.Sprintf("%s:%d", addr, *port))
 	if err != nil {
 		log.Fatal(err)
 	}
 	host := l.Addr().String()
+	if *publicHost != "" {
+		host = *publicHost
+	}
 	srv := &http.Server{Handler: s.router(host), ReadHeaderTimeout: 5 * time.Second}
 	run := func() {
 		if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {

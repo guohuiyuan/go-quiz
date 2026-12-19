@@ -16,7 +16,7 @@ async function openImport() {
  <div id="linkFields" class="stack">
  <label>仓库链接<input id="bankUrl" type="text" placeholder="https://github.com/guohuiyuan/go-quiz-banks" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false"></label>
  <div class="row wrap shortcuts"><small>快捷填入</small>
- <button id="officialRepo" class="compact on">晴题题库仓库</button>
+ <button id="officialRepo" class="compact on">知晴题库仓库</button>
  </div>
  <small>粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON 或 ZIP 链接。</small>
  <div class="stack" id="mirrorSettings">
@@ -42,8 +42,8 @@ async function openImport() {
  <button id="readLink" class="primary">一键导入</button>
  </div>
  <div id="localForm" class="stack" hidden>
- <label>晴题 JSON 或行测 ZIP<input type="file" id="file" accept=".json,.zip"></label>
- <small>支持晴题转换版和 ERRRC/xingcezhenti 原版压缩包，无需解压。同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
+ <label>知晴 JSON 或行测 ZIP<input type="file" id="file" accept=".json,.zip"></label>
+ <small>支持知晴转换版和 ERRRC/xingcezhenti 原版压缩包，无需解压。同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
  ${btn("install", "确认导入", "primary")}
  </div>
  <small id="importNotice" role="status" hidden></small>
@@ -216,7 +216,7 @@ async function openImport() {
         const opened =
           results.find((o) => o.status === "new") ||
           results.find((o) => o.status === "replace") ||
-          results.find((o) => !o.error && o.id === bank.id) ||
+          results.find((o) => !o.error && o.id === bank?.id) ||
           results.find((o) => !o.error);
         if (opened) await load(opened.id);
         showResults(results);
@@ -245,4 +245,38 @@ async function openImport() {
   };
   reset();
   input.focus();
+}
+
+function packageDialog() {
+  const targets = {bilibili:"B 站 Toy",douyin:"抖音小站",xiaohongshu:"小红书小工具"};
+  popup("按平台打包", `<div class="stack">
+    ${Object.entries(targets).map(([platform,name]) => `<div><strong>${name}</strong>
+    ${banks.map(b=>`<label class="row"><input type="checkbox" data-platform="${platform}" value="${esc(b.id)}" ${b.id===bank.id?"checked":""}>${esc(b.title)} · ${b.n} 题</label>`).join("")}</div>`).join("")}
+    <small>抖音源码需用官方 CLI 打包。小红书按整卷自动分册。仅生成本地文件，发布前请确认平台授权并保留题源和原许可。</small>
+    <div class="row wrap"><button id="savePlan">保存清单</button><button class="primary" id="makePackages">下载合集</button></div><small id="packStatus" role="status"></small></div>`);
+  function plan() {
+    const selected = {};
+    for (const el of modal.querySelectorAll("[data-platform]:checked"))
+      (selected[el.dataset.platform] ||= []).push(el.value);
+    if (!Object.keys(selected).length) throw Error("请至少选择一个题库和平台");
+    return JSON.stringify(selected,null,2);
+  }
+  const button = $("#makePackages"), status = $("#packStatus");
+  $("#savePlan").onclick = () => {
+    try { downloadBlob(new Blob([plan()], {type:"application/json"}),"platforms.json"); }
+    catch(e){ status.textContent=e.message; }
+  };
+  button.onclick = async () => {
+    try {
+      const body = plan();
+      button.disabled = true;
+      status.textContent = "正在整理题目和配图…";
+      await pending;
+      const res = await fetch("/packages",{method:"POST",headers:{"X-Quiz":"1"},body});
+      if(!res.ok) throw Error(await res.text());
+      downloadBlob(await res.blob(),"zhiqing-packages.zip");
+      status.textContent = "已生成合集";
+    } catch(e) {status.textContent = e.message;}
+    finally {button.disabled=false;}
+  };
 }

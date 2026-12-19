@@ -88,7 +88,7 @@ def artwork(out, title, spring, channel):
             footer{{background:#a9412adc;border-radius:60px;bottom:150px;width:650px;left:215px;line-height:2.5}}
             </style><img src="data:image/png;base64,{b64encode(spring).decode()}">""")
             page.evaluate(
-                """t=>{let s=document.createElement('section');s.innerText='晴 题';
+                """t=>{let s=document.createElement('section');s.innerText='知 晴';
               const h=document.createElement('h1');h.textContent=t;s.append(h);document.body.append(s)}""",
                 title,
             )
@@ -123,7 +123,7 @@ def main():
     config = {
         "bilibili": {
             "title": title,
-            "slug": "qingti-" + bank["id"],
+            "slug": "zhiqing-" + bank["id"],
             "category": "GAME",
             "zip": "bilibili.zip",
             "icon": "icon.png",

@@ -5,6 +5,7 @@ go 1.25.1
 require (
 	github.com/Ghibranalj/webview_go v0.0.0-20251019170756-f933bf214be3
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
+	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/signintech/gopdf v0.39.1
 	golang.org/x/sys v0.37.0
 	modernc.org/sqlite v1.46.1

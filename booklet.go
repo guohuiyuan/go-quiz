@@ -346,12 +346,12 @@ func (b *workbook) header(label string) {
 			p.RectFromUpperLeftWithStyle(b.width-88+20*float64(i), 10, 9, 24, "F")
 		}
 		p.SetTextColor(255, 255, 255)
-		b.text(34, 26, 11, "晴题  ·  "+title)
+		b.text(34, 26, 11, "知晴  ·  "+title)
 	} else {
 		if b.slots == 7 {
 			title += "  速刷版"
 		}
-		b.text(b.left, 45, 9, "晴题  ·  "+short(b.origin, 19))
+		b.text(b.left, 45, 9, "知晴  ·  "+short(b.origin, 19))
 		b.right(45, 9.5, title)
 		p.Line(b.left, 49, b.width-b.left, 49)
 	}

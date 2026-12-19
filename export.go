@@ -20,22 +20,9 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 	if !archive && target != "bilibili" && target != "douyin" {
 		return nil, errors.New("未知平台")
 	}
-	var raw, state []byte
-	if err := s.QueryRow("SELECT body,state FROM banks WHERE id=?", id).Scan(&raw, &state); err != nil {
+	b, err := s.exportBank(id)
+	if err != nil {
 		return nil, err
-	}
-	var b Bank
-	if err := json.Unmarshal(raw, &b); err != nil {
-		return nil, err
-	}
-	var ratings struct{ Levels map[string]int }
-	if err := json.Unmarshal(state, &ratings); err != nil {
-		return nil, err
-	}
-	for i, q := range b.Questions {
-		if l := ratings.Levels[q.ID]; validRating(l) {
-			b.Questions[i].Rating = l
-		}
 	}
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
@@ -99,4 +86,25 @@ delete packaged.papers;
 		return nil, errors.New("导出超过 50 MB，请拆分题库")
 	}
 	return buf.Bytes(), nil
+}
+
+func (s store) exportBank(id string) (Bank, error) {
+	var raw, state []byte
+	if err := s.QueryRow("SELECT body,state FROM banks WHERE id=?", id).Scan(&raw, &state); err != nil {
+		return Bank{}, err
+	}
+	var b Bank
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return Bank{}, err
+	}
+	var ratings struct{ Levels map[string]int }
+	if err := json.Unmarshal(state, &ratings); err != nil {
+		return Bank{}, err
+	}
+	for i, q := range b.Questions {
+		if l := ratings.Levels[q.ID]; validRating(l) {
+			b.Questions[i].Rating = l
+		}
+	}
+	return b, nil
 }

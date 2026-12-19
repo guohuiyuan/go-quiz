@@ -1,0 +1,17 @@
+name: Prepare Go and verified question bank
+description: Configure a reproducible build for all native targets
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+    - shell: bash
+      run: |
+        python3 scripts/bank.py
+        version=0.0.0
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}(-[a-zA-Z0-9.-]+)?$ ]] || version=0.0.0
+        fi
+        echo "VERSION=$version" >> "$GITHUB_ENV"

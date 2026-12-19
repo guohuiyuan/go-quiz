@@ -66,7 +66,7 @@ func TestGiteeTreeFallback(t *testing.T) {
 		case "https://gitee.com/api/v5/repos/a/repo/git/trees/master?recursive=1":
 			return []byte(`{"tree":[{"type":"blob","path":"other/file.json"},{"type":"blob","path":"math/../bad.json"},{"type":"blob","path":"math/set 1.json","size":123}]}`), nil
 		case "https://gitee.com/a/repo/raw/master/math/set%201.json":
-			return bundle.ReadFile("banks/junior-math.json")
+			return testData("other", 3), nil
 		}
 		t.Fatalf("unexpected %q", l.download)
 		return nil, nil
@@ -76,11 +76,12 @@ func TestGiteeTreeFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	seedTest(t, s)
 	opts, err := s.remoteOptions(context.Background(), link, fetch)
-	if err != nil || len(opts) != 1 || opts[0].ID != "junior-math" || opts[0].Count != 8 || calls != 3 {
+	if err != nil || len(opts) != 1 || opts[0].ID != "other" || opts[0].Count != 3 || calls != 3 {
 		t.Fatalf("failed tree lookup %d %v", calls, err)
 	}
-	if b, err := s.installOption(opts[0]); err != nil || len(b.Questions) != 8 {
+	if b, err := s.installOption(opts[0]); err != nil || len(b.Questions) != 3 {
 		t.Fatal("install", err)
 	}
 }
@@ -91,8 +92,9 @@ func TestRemotePreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	original, _ := bundle.ReadFile("banks/aptitude.json")
-	newBank := bytes.Replace(original, []byte(`"aptitude"`), []byte(`"new-bank"`), 1)
+	seedTest(t, s)
+	original := testData("fixture", 12)
+	newBank := bytes.Replace(original, []byte(`"fixture"`), []byte(`"new-bank"`), 1)
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	for _, f := range []struct {
@@ -154,7 +156,7 @@ func TestRemotePreview(t *testing.T) {
 		return call("commit", fmt.Sprintf(`{"token":%q,"index":%d}`, token, index), code)
 	}
 	p := read()
-	if len(p.Choices) != 2 || p.Choices[0].Status != "same" || p.Choices[1].Status != "new" || p.Choices[1].Unique != 24 {
+	if len(p.Choices) != 2 || p.Choices[0].Status != "same" || p.Choices[1].Status != "new" || p.Choices[1].Unique != 12 {
 		t.Fatal("bad choices")
 	}
 	var n int
@@ -173,13 +175,13 @@ func TestRemotePreview(t *testing.T) {
 		t.Fatal("mirror not remembered")
 	}
 	const state = `{"run":{"pos":1},"history":[1],"levels":{"q1":1700}}`
-	if _, err = s.Exec("UPDATE banks SET state=? WHERE id='aptitude'", state); err != nil {
+	if _, err = s.Exec("UPDATE banks SET state=? WHERE id='fixture'", state); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
 		t.Helper()
 		var got string
-		if err := s.QueryRow("SELECT state FROM banks WHERE id='aptitude'").Scan(&got); err != nil || got != want {
+		if err := s.QueryRow("SELECT state FROM banks WHERE id='fixture'").Scan(&got); err != nil || got != want {
 			t.Fatalf("state=%s %v", got, err)
 		}
 	}
@@ -190,12 +192,12 @@ func TestRemotePreview(t *testing.T) {
 	all := fmt.Sprintf(`{"token":%q,"all":true}`, p.Token)
 	call("commit", fmt.Sprintf(`{"token":%q,"index":0,"all":true}`, p.Token), 400)
 	var merged []importResult
-	if err := json.Unmarshal([]byte(call("commit", all, 200)), &merged); err != nil || len(merged) != 2 || merged[0].Status != "same" || merged[1].Status != "same" || merged[0].Unique != 24 {
+	if err := json.Unmarshal([]byte(call("commit", all, 200)), &merged); err != nil || len(merged) != 2 || merged[0].Status != "same" || merged[1].Status != "same" || merged[0].Unique != 12 {
 		t.Fatalf("%v %+v", err, merged)
 	}
 	call("commit", all, 409)
 	check(state)
-	data = bytes.Replace(original, []byte("行测轻练"), []byte("新版"), 1)
+	data = bytes.Replace(original, []byte("测试数据"), []byte("新版"), 1)
 	p = read()
 	if p.Choices[0].Status != "replace" {
 		t.Fatal("missing replacement warning")
@@ -218,9 +220,10 @@ func TestInstallAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	raw, _ := bundle.ReadFile("banks/aptitude.json")
+	seedTest(t, s)
+	raw := testData("fixture", 12)
 	makeBank := func(id string) bankOption {
-		b, err := inspectBank(bytes.Replace(raw, []byte(`"aptitude"`), []byte(`"`+id+`"`), 1), id+".json")
+		b, err := inspectBank(bytes.Replace(raw, []byte(`"fixture"`), []byte(`"`+id+`"`), 1), id+".json")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -254,6 +257,7 @@ func TestGiteeRootImportsNestedBanks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	seedTest(t, s)
 	link, err := resolveLink("https://gitee.com/u/banks", ghProxy)
 	if err != nil {
 		t.Fatal(err)
@@ -265,9 +269,9 @@ func TestGiteeRootImportsNestedBanks(t *testing.T) {
 		case "https://gitee.com/api/v5/repos/u/banks/git/trees/HEAD?recursive=1":
 			return []byte(`{"tree":[{"type":"blob","path":"one.json"},{"type":"blob","path":"level1/level2/other.json"}]}`), nil
 		case "https://gitee.com/u/banks/raw/HEAD/one.json":
-			return bundle.ReadFile("banks/aptitude.json")
+			return testData("fixture", 12), nil
 		case "https://gitee.com/u/banks/raw/HEAD/level1/level2/other.json":
-			return bundle.ReadFile("banks/junior-math.json")
+			return testData("other", 3), nil
 		default:
 			t.Fatalf("unexpected URL %s", l.download)
 			return nil, nil

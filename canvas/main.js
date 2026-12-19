@@ -277,7 +277,7 @@ function draw() {
     ctx.fillRect(0, y, 360, 120);
   }
   text(
-    "晴题  /  " + packaged.title.slice(0, 10),
+    "知晴  /  " + packaged.title.slice(0, 10),
     14,
     y + 12,
     painted ? "#ffffff" : ink,
@@ -325,7 +325,7 @@ function draw() {
         packaged.source +
         "\n" +
         packaged.license +
-        "\n\n晴题程序 · AGPL v3\nhttps://github.com/guohuiyuan/go-quiz",
+        "\n\n知晴程序 · AGPL v3\nhttps://github.com/guohuiyuan/go-quiz",
       15,
       y,
       330,
