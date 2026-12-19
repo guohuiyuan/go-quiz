@@ -1,4 +1,4 @@
-"""Build a local publish directory from the two Go exports. Never uploads."""
+"""Build a local publish directory from selected platform exports. Never uploads."""
 
 import argparse
 import json
@@ -113,37 +113,63 @@ def main():
     p.add_argument("--bili-only", action="store_true")
     a = p.parse_args()
     out = a.folder.resolve()
-    with ZipFile(out / "bilibili.zip") as z:
-        bank = json.JSONDecoder().raw_decode(
-            z.read("bank.js").decode().split("=", 1)[1]
-        )[0]
-        title = bank["title"]
-        artwork(out, title, z.read("spring.png"), a.channel)
-        (out / "icon.png").write_bytes(z.read("logo.png"))
-    config = {
-        "bilibili": {
-            "title": title,
+    config = {}
+    bank = None
+    if (out / "bilibili.zip").exists() or a.bili_only:
+        with ZipFile(out / "bilibili.zip") as z:
+            bank = read_bank(z, "bank.js")
+            artwork(out, bank["title"], z.read("spring.png"), a.channel)
+            (out / "icon.png").write_bytes(z.read("logo.png"))
+        config["bilibili"] = {
+            "title": bank["title"],
             "slug": "zhiqing-" + bank["id"],
             "category": "GAME",
             "zip": "bilibili.zip",
             "icon": "icon.png",
             "cover": "cover.jpg",
         }
-    }
-    if not a.bili_only:
+    if not a.bili_only and (out / "douyin.zip").exists():
         with ZipFile(out / "douyin.zip") as z:
-            other = json.JSONDecoder().raw_decode(
-                z.read("main.js").decode().split("=", 1)[1]
-            )[0]
-            if other != bank:
+            other = read_bank(z, "main.js")
+            if bank is None:
+                artwork(out, other["title"], z.read("spring.png"), a.channel)
+            elif other != bank:
                 raise ValueError("两个平台的题库不一致")
         convert(out / "douyin.zip", a.cli, out / "game.zip")
         config["douyin"] = {
-            "title": title,
+            "title": other["title"],
             "zip": "game.zip",
             "cover": "vertical.jpg",
-            "topics": ["刷题", title],
+            "topics": ["刷题", other["title"]],
         }
+    if config:
+        write_config(out, config)
+    parts = [] if a.bili_only else sorted(out.glob("xiaohongshu*.zip"))
+    if not config and not parts:
+        p.error("请选择包含目标平台 ZIP 的单个题库目录")
+    for part in parts:
+        folder = out / part.stem
+        folder.mkdir(exist_ok=True)
+        with ZipFile(part) as z:
+            meta = read_bank(z, "bank.js")
+            (folder / "icon.png").write_bytes(z.read("logo.png"))
+        spring = Path(__file__).resolve().parents[1] / "web" / "spring.png"
+        artwork(folder, meta["title"], spring.read_bytes(), a.channel)
+        shutil.copyfile(part, folder / "app.zip")
+        write_config(folder, {"xiaohongshu": {
+            "title": meta["title"], "zip": "app.zip", "version": "1.0.0",
+            "icon": "icon.png", "cover": "cover.jpg",
+            "slogan": "按卷练习，随时背诵", "categories": [], "authorizations": [],
+        }})
+
+
+def read_bank(archive, script):
+    return json.JSONDecoder().raw_decode(
+        archive.read(script).decode().split("=", 1)[1]
+    )[0]
+
+
+def write_config(out, config):
     (out / "publish.json").write_text(
         json.dumps(config, ensure_ascii=False, indent=2), "utf8"
     )

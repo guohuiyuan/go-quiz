@@ -126,7 +126,7 @@ go run . -import /path/to/my-bank.json -export my-bank
 
 每个 `dist/<id>/` 文件夹中，`bilibili.zip` 根目录为 index.html，可解压直接运行。网页保留练习、考试、错题和收藏，使用 localStorage。`douyin.zip` 是竖屏 Canvas 工程，支持选难度、随机抽取最多 10 题、滑动阅读、判分、解析和再练一组。导出不带个人作答记录或笔记。
 
-**生成抖音投稿包和双端封面**。安装 Python 3、Playwright、[抖音小站官方 CLI](https://creator.douyin.com/doubridge/sdk?tab=cli)，根据官方工具提示完成必要授权。
+**生成各平台投稿素材**。安装 Python 3、Playwright、[抖音小站官方 CLI](https://creator.douyin.com/doubridge/sdk?tab=cli)，根据官方工具提示完成必要授权。
 
 ```sh
 python -m pip install playwright
@@ -134,7 +134,7 @@ python -m playwright install chromium
 python scripts/pack.py dist/errrc-xingce
 ```
 
-使用系统 Edge 可省略下载 Chromium，打包命令加 `--channel msedge`。CLI 不在 PATH 时加 `--cli 完整路径`。只要 B 站素材可加 `--bili-only`。脚本调用官方 template、check、pack，生成以 game.js 为入口的 `game.zip`、两张封面、图标与 `publish.json`，不会上传。可用 [toy-publish](https://github.com/guohuiyuan/toy-publish) 做本地校验。投稿前在平台模拟器和目标设备检查交互与排版，并核对账号、作品名和 slug。修改程序后分发时请同步维护可获得的对应源代码。
+使用系统 Edge 可省略下载 Chromium，打包命令加 `--channel msedge`。CLI 不在 PATH 时加 `--cli 完整路径`。每次导出请使用新的空目录。解压合集后，给脚本传入单个题库目录，脚本只处理其中已有的平台。只要 B 站素材可加 `--bili-only`。仅抖音需要官方 CLI，脚本调用 template、check、pack 生成 `game.zip`。小红书每册单独生成 `app.zip`、图标、封面和 `publish.json`。脚本不会上传。可用 [toy-publish](https://github.com/guohuiyuan/toy-publish) 做本地校验。投稿前在平台模拟器和目标设备检查交互与排版，并核对账号、作品名和 slug。修改程序后分发时请同步维护可获得的对应源代码。
 
 ## 构建和发布
 
