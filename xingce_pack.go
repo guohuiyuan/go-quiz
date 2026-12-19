@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -124,10 +125,30 @@ func (p *appBank) compact() {
 	}
 }
 
-func (s store) writeXingce(z *zip.Writer, p *appBank, archive bool) error {
+// Keep a conservative file budget: the review server rejects high file counts
+// even for packages that pass the simulator and offline CLI checks.
+const miniFileBudget = 96
+const miniImageFiles = miniFileBudget - 5 // bank, HTML, practice, CSS, logo
+
+func (s store) writeXingce(z *zip.Writer, p *appBank, target string) error {
+	archive := target == "bank"
 	names, err := pictureNames(p.Bank)
 	if err != nil {
 		return err
+	}
+	// Store large images separately for lazy loading. Inline the remaining
+	// images once per name, preserving their original bytes and MIME type.
+	mini := target == "xiaohongshu"
+	if mini && len(names) > miniImageFiles {
+		sizes := make(map[string]int, len(names))
+		for _, name := range names {
+			var size int
+			if err = s.QueryRow("SELECT length(body) FROM assets WHERE name=?", name).Scan(&size); err != nil {
+				return fmt.Errorf("配图 %s: %w", name, err)
+			}
+			sizes[name] = size
+		}
+		sort.SliceStable(names, func(i, j int) bool { return sizes[names[i]] > sizes[names[j]] })
 	}
 	p.Pictures = map[string]pictureInfo{}
 	for i, name := range names {
@@ -140,6 +161,11 @@ func (s store) writeXingce(z *zip.Writer, p *appBank, archive bool) error {
 			cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 			if err != nil {
 				return err
+			}
+			if mini && i >= miniImageFiles {
+				path := "data:image/" + format + ";base64," + base64.StdEncoding.EncodeToString(data)
+				p.Pictures[name] = pictureInfo{path, cfg.Width, cfg.Height}
+				continue
 			}
 			if format == "jpeg" {
 				format = "jpg"

@@ -164,7 +164,7 @@ func (s store) miniTool(b Bank, number int) ([]byte, bool, error) {
 	z := zip.NewWriter(&buf)
 	p := appBank{Bank: b}
 	if b.ID == personal {
-		if err := s.writeXingce(z, &p, false); err != nil {
+		if err := s.writeXingce(z, &p, "xiaohongshu"); err != nil {
 			return nil, false, err
 		}
 	}
@@ -210,5 +210,5 @@ func (s store) miniTool(b Bank, number int) ([]byte, bool, error) {
 	for _, f := range archive.File {
 		total += f.UncompressedSize64
 	}
-	return buf.Bytes(), len(archive.File) <= 2000 && total <= 30<<20, nil
+	return buf.Bytes(), len(archive.File) <= miniFileBudget && total <= 30<<20, nil
 }

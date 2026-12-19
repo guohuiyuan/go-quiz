@@ -28,7 +28,7 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 	z := zip.NewWriter(&buf)
 	p := appBank{Bank: b}
 	if id == personal {
-		if err := s.writeXingce(z, &p, archive); err != nil {
+		if err := s.writeXingce(z, &p, target); err != nil {
 			return nil, err
 		}
 		if archive {
