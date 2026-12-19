@@ -1649,3 +1649,28 @@ dialog .split > .primary {
 }
 
 body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+
+.run-tools { flex-wrap: nowrap; gap: 7px; }
+.run-tools button { white-space: nowrap; padding: 8px 11px; font-weight: 650; }
+.mode-list button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  justify-items: start;
+  text-align: left;
+  gap: 2px;
+  padding: 11px 15px;
+}
+.mode-list small { grid-column: 1; font-weight: 400; }
+.mode-list [aria-pressed="true"] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
+.mode-list [aria-pressed="true"]::after {
+  content: "当前";
+  color: var(--accent);
+  grid-area: 1 / 2 / 3;
+  font-size: 14px;
+}
+@media (max-width: 960px) {
+  .run-tools button { padding-inline: 8px; font-size: 14px; }
+}
+@media (max-width: 360px), (min-width: 761px) and (max-width: 900px) {
+  .run-tools svg { display: none; }
+}

@@ -15,6 +15,12 @@ darkPreference.addEventListener?.("change", () => {
 });
 function initPractice() {
   state.settings ??= {};
+  // Older sessions used the same map for revealing a card and submitting an answer.
+  const r = state.run;
+  if (r?.mode === "recite" && !r.revealed) {
+    r.revealed = r.done;
+    r.done = {};
+  }
   state.days ??= {};
   for (const p of Object.values(state.data)) {
     if (p.last || p.ok) p.ever = true;
@@ -159,7 +165,7 @@ function runClock(r) {
 function optionOrder(r, q) {
   const order = q.options.map((_, i) => i);
   if (
-    !r.randomOptions ||
+    isReading(r) || !r.randomOptions ||
     order.length <= 2 ||
     q.options.some((o) => /以上|上述|[A-H]项/.test(o))
   )
@@ -231,8 +237,53 @@ function confirmAnswer(r, q, a) {
 function checkField(name, label, enabled) {
   return `<label class="toggle"><input id="${name}" type="checkbox" ${enabled ? "checked" : ""}>${label}</label>`;
 }
+const liveModes = [
+  ["book", "逐题确认", "选好后确认，再看解析"],
+  ["instant", "点选即判", "单选和判断点选即提交，多选仍需确认"],
+  ["batch", "整组交卷", "全部做完再统一查看答案"],
+  ["recite", "背诵模式", "先回忆，再手动显示答案"],
+  ["study", "背题模式", "直接对照答案和解析"],
+];
+const canSwitch = (r) => r && !r.finished && !r.pk && r.mode !== "exam" && !r.end;
+const liveMode = (r) =>
+  r.mode === "book" || r.mode === "random"
+    ? (r.instant ?? state.settings.instant) ? "instant" : "book"
+    : r.mode;
+
+function runTools(r) {
+  const label = liveModes.find(([key]) => key === liveMode(r))?.[1];
+  return `<div class="row run-tools">
+    ${canSwitch(r) ? btn("switchMode", label + ' <span aria-hidden="true">▾</span>', "on compact") : ""}
+    ${btn("prefs", "设置", "compact", "settings")}
+  </div>`;
+}
+function chooseMode(r) {
+  if (!canSwitch(r)) return;
+  popup("切换本组模式", `<div class="stack mode-list">
+    ${liveModes.map(([key, name, hint]) => `<button data-action="live:${key}" aria-pressed="${liveMode(r) === key}">
+      <span>${name}</span><small>${hint}</small></button>`).join("")}
+    <small>保留本组题目、当前位置和已选答案。背诵与背题不增加刷题量，已判过的题不会重复计分。</small>
+  </div>`);
+}
+function switchMode(r, key) {
+  if (!canSwitch(r) || !liveModes.some(([k]) => k === key)) return;
+  if (liveMode(r) === key) return;
+  r.orderMode ??= r.mode === "random" ? "random" : "book";
+  const answer = key === "book" || key === "instant";
+  r.mode = answer ? r.orderMode : key;
+  r.style = answer ? "book" : key;
+  if (answer) r.instant = key === "instant";
+  if (key === "recite") r.revealed = {};
+  r.randomOptions = !!state.settings.shuffle && !isReading(r);
+}
 function preferences() {
   const s = state.settings;
+  const run = view === "run" ? current() : null;
+  const modeField = !run
+    ? select("defaultFeedback", "顺序与随机练习默认显示", feedbackStyles, s.feedback || "book")
+    : canSwitch(run)
+      ? select("runFeedback", "本组模式", liveModes.map(([k,t]) => [k,t]), liveMode(run))
+      : `<small>${run.finished ? "正在复盘" : "考试和双人 PK 交卷前不显示答案"}，可以调整阅读设置。</small>`;
   let theme = "light";
   try {
     theme = localStorage.getItem("theme") || theme;
@@ -248,11 +299,14 @@ function preferences() {
     ["shuffle", "打乱选项顺序"],
     ["hideArrows", "隐藏翻页按钮，用方向键、左右滑动或答题卡翻页"],
   ];
+  const visibleSwitches = switches.filter(([k]) =>
+    !run || (canSwitch(run) ? !["instant", "noteReview"].includes(k) : ["source", "hideArrows", "exclude"].includes(k))
+  );
   const size = (field, text, base) =>
     `<label>${text}<input type="number" id="${field}" min="15" max="28" required value="${+s[field] || base}"></label>`;
   popup(
     "练习设置",
-    `<form id="preferences" class="stack">
+    `<form id="preferences" class="stack">${modeField}
  <div class="fields">${select(
    "themePick",
    "主题",
@@ -265,17 +319,20 @@ function preferences() {
  )}
  <label>考试倒计时<input type="date" id="deadline" value="${esc(s.date)}"></label></div>
  <div class="fields">${size("bodySize", "题目字号", 18)}${size("explainSize", "解析字号", 17)}</div>
- ${select("defaultFeedback", "顺序与随机练习默认显示", feedbackStyles, s.feedback || "book")}
- <div class="setting-grid">${switches.map(([k, t, d]) => checkField(k, t, s[k] ?? d)).join("")}</div>
- <small>选项乱序从下组练习生效。模拟考试、背题、判断题与 PDF 保留原序。清空考试日期可关闭倒计时。</small>
- <div class="split">${btn("help", "使用帮助", "compact")}${btn("resetProgress", "重新刷题", "compact wrong")}<button type="submit" class="primary">保存设置</button></div></form>`,
+ <div class="setting-grid">${visibleSwitches.map(([k, t, d]) => checkField(k, t, s[k] ?? d)).join("")}</div>
+ <small>${run ? "保存后继续当前题。模拟考试、背诵和背题保留原选项顺序。" : "清空考试日期可关闭倒计时。"}</small>
+ <div class="split">${btn("help", "使用帮助", "compact")}${run ? "" : btn("resetProgress", "重新刷题", "compact wrong")}<button type="submit" class="primary">保存设置</button></div></form>`,
   );
   modal.querySelectorAll("[data-action]").forEach((b) => (b.type = "button"));
   $("#preferences").onsubmit = (e) => {
     e.preventDefault();
-    for (const [k] of switches) s[k] = $("#" + k).checked;
+    for (const [k] of visibleSwitches) s[k] = $("#" + k).checked;
     s.date = $("#deadline").value;
-    s.feedback = $("#defaultFeedback").value;
+    if (!run) s.feedback = $("#defaultFeedback").value;
+    if (canSwitch(run)) {
+      switchMode(run, $("#runFeedback").value);
+      run.randomOptions = !!s.shuffle && !isReading(run);
+    }
     s.bodySize = +$("#bodySize").value;
     s.explainSize = +$("#explainSize").value;
     setFontSizes();
@@ -596,6 +653,16 @@ function directory(byPaper = false, reverse = false) {
 }
 function practiceAction(a, x, r, q) {
   switch (a) {
+    case "switchMode":
+      chooseMode(r);
+      break;
+    case "live":
+      if (view !== "run" || !canSwitch(r)) break;
+      switchMode(r, x);
+      modal.close();
+      save();
+      render();
+      break;
     case "prefs":
       preferences();
       break;
@@ -701,6 +768,8 @@ function practiceAction(a, x, r, q) {
     case "restart":
       start(r.mode, r.ids, {
         style: r.style || r.mode,
+        instant: r.instant,
+        orderMode: r.orderMode || (r.mode === "random" ? "random" : "book"),
         minutes: r.minutes || 15,
       });
       break;
@@ -717,7 +786,7 @@ function practiceAction(a, x, r, q) {
     case "reveal":
     case "hideAnswer":
       if (!r.finished && r.mode === "recite") {
-        r.done[r.pos] = a === "reveal";
+        (r.revealed ??= {})[r.pos] = a === "reveal";
         save();
         render();
       }

@@ -134,3 +134,12 @@ select {
 #practice nav button {
   text-align: center;
 }
+
+.quick {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 1;
+  background: #f6f3eb;
+}
+#practice.large { font-size: 20px; }
+#practice.large h2 { font-size: 23px; }

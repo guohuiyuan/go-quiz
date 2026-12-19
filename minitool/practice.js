@@ -9,6 +9,7 @@ let i = 0,
   selected = "",
   revealed = false,
   recite = false,
+  submitted = false,
   done = new Set(),
   persist = false,
   writing = Promise.resolve();
@@ -85,7 +86,7 @@ function show() {
   tag("h2", q.stem);
   q.options.forEach((option, n) => {
     const l = "ABCDEFGH"[n],
-      picked = selected.includes(l);
+      picked = !recite && selected.includes(l);
     const cls = revealed
       ? q.answer.includes(l)
         ? "answer"
@@ -123,6 +124,7 @@ function show() {
       () => {
         i = (i + 1) % pool.length;
         selected = "";
+        submitted = false;
         revealed = false;
         show();
       },
@@ -133,6 +135,7 @@ function show() {
       recite ? "显示答案" : "确认答案",
       () => {
         if (!recite) {
+          submitted = true;
           done.add(q.id);
           save();
           board.hidden = true;
@@ -145,22 +148,22 @@ function show() {
     b.disabled = !recite && !selected;
   }
   const nav = tag("nav", "");
-  button(
-    recite ? "返回练习" : "背诵模式",
-    () => {
-      recite = !recite;
-      revealed = false;
-      selected = "";
-      show();
-    },
-    "",
-    nav,
-  );
+  el("mode").textContent = recite ? "返回练习" : "背诵模式";
+  el("mode").onclick = () => {
+    recite = !recite;
+    revealed = !recite && submitted;
+    show();
+  };
+  el("font").onclick = () => {
+    const large = root.classList.toggle("large");
+    el("font").textContent = large ? "标准字号" : "大字阅读";
+  };
   button(
     "跳过",
     () => {
       i = (i + 1) % pool.length;
       selected = "";
+      submitted = false;
       revealed = false;
       show();
     },
@@ -249,6 +252,7 @@ async function init() {
       const name = el("paper").value;
       pool = name ? qs.filter((q) => q.paper === name) : qs;
       i = 0;
+      submitted = false;
       revealed = false;
       selected = "";
       show();

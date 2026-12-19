@@ -35,14 +35,20 @@ let pool = [],
   band = 0,
   info = false;
 const styles = ["逐题练习", "整组交卷", "背诵模式"];
+let largeText = false;
 let style = 0,
   answers = [],
   reviewing = false;
 function changeStyle(i) {
-  if (i !== style || reviewing) {
+  if (reviewing) {
     style = i;
     reset();
+    return;
   }
+  if (i === style) return;
+  style = i;
+  checked = style === 0 && !!answers[pos];
+  scroll = 0;
 }
 function advance() {
   checked = false;
@@ -51,6 +57,7 @@ function advance() {
   images.clear();
   pos++;
   if (pos === pool.length) {
+    right = pool.filter((q, k) => q.answer === answers[k]).length;
     finish = true;
     return;
   }
@@ -277,7 +284,7 @@ function draw() {
     ctx.fillRect(0, y, 360, 120);
   }
   text(
-    "知晴  /  " + packaged.title.slice(0, 10),
+    "知晴  /  " + packaged.title.slice(0, 6),
     14,
     y + 12,
     painted ? "#ffffff" : ink,
@@ -296,6 +303,11 @@ function draw() {
     },
     false,
   );
+  if (!info && !finish)
+    button(205, y, 62, 34, largeText ? "标准字" : "大字", () => {
+      largeText = !largeText;
+      scroll = 0;
+    }, largeText);
   if (!info && !finish)
     styles.forEach((label, i) =>
       button(
@@ -400,11 +412,11 @@ function draw() {
     box(15, y, 330, 6, "#e7dfcc");
     box(15, y, (330 * (pos + 1)) / pool.length, 6, accent);
     y += 20;
-    if (q.material) y = para(q.material, 15, y, 330, 15, gray) + 10;
-    y = para(q.stem, 15, y, 330, 18, ink) + 12;
+    if (q.material) y = para(q.material, 15, y, 330, largeText ? 19 : 15, gray) + 10;
+    y = para(q.stem, 15, y, 330, largeText ? 22 : 18, ink) + 12;
     q.options.forEach((o, i) => {
       const letter = "ABCDEFGH"[i],
-        active = picked.includes(letter),
+        active = style !== 2 && picked.includes(letter),
         correct = checked && q.answer.includes(letter);
       const color = correct
         ? green
@@ -413,7 +425,7 @@ function draw() {
             ? red
             : accent
           : "white";
-      const option = paragraph(o, 272, 16);
+      const option = paragraph(o, 272, largeText ? 20 : 16);
       const h = option.height + 22;
       box(14, y, 332, h, color);
       text(letter, 28, y + 13, active || correct ? "white" : accent, 17, true);
@@ -424,7 +436,7 @@ function draw() {
         w: 332,
         h,
         fn: () => {
-          if (checked || style === 2) return;
+          if (checked || style === 2 || answers[pos]) return;
           picked =
             q.answer.length === 1
               ? letter
@@ -447,7 +459,7 @@ function draw() {
         true,
       );
       y += 37;
-      y = para(q.explanation, 15, y, 330, 15, gray) + 10;
+      y = para(q.explanation, 15, y, 330, largeText ? 19 : 15, gray) + 10;
     }
     button(
       14,
@@ -478,12 +490,10 @@ function draw() {
         if (!picked) return;
         answers[pos] = picked;
         if (style === 1) {
-          if (pos === pool.length - 1)
-            right = pool.filter((q, k) => q.answer === answers[k]).length;
           advance();
         } else {
           checked = true;
-          if (picked === q.answer) right++;
+          right = pool.filter((item, k) => item.answer === answers[k]).length;
         }
       },
       !!picked || style === 2,

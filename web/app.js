@@ -227,7 +227,7 @@ function head() {
       .map(([k, n]) => btn(k, n, view === k ? "on" : "", k))
       .join(
         "",
-      )}</nav><div class="tools">${solo ? "" : btn("import", "导入", "compact", "plus")}<button data-action="theme" aria-label="切换明暗主题">${icon("moon")}</button></div></div>`;
+      )}</nav>${view === "run" ? runTools(current()) : `<div class="tools">${solo ? "" : btn("import", "导入", "compact", "plus")}<button data-action="theme" aria-label="切换明暗主题">${icon("moon")}</button></div>`}</div>`;
 }
 function render(v) {
   clearTimeout(autoAdvance);
@@ -571,6 +571,7 @@ function choose(mode) {
   return qs.slice(0, +$("#count").value).map((q) => positions.get(q));
 }
 function start(mode, ids, options = {}) {
+  const orderMode = mode === "random" ? "random" : "book";
   const minutes =
     mode === "exam" ? +(options.minutes || $("#minutes")?.value || 15) : 0;
   const style =
@@ -587,6 +588,8 @@ function start(mode, ids, options = {}) {
     mode,
     style,
     minutes,
+    orderMode,
+    revealed: {},
     started: Date.now(),
     ...options,
     randomOptions:
@@ -617,7 +620,7 @@ function finish() {
   if (r.pk && !r.pk.first) return nextPlayer(r);
   if (deferred(r))
     r.ids.forEach((i, k) => {
-      if (!r.pk) record(items()[i], r.picks[k] || "");
+      if (!r.pk && !r.done[k]) record(items()[i], r.picks[k] || "");
       r.done[k] = true;
     });
   r.finished = true;
@@ -659,11 +662,12 @@ function question() {
     { ids, pos, mode, picks } = r,
     q = items()[ids[pos]],
     p = progress(q),
-    a = r.finished && !r.done[pos] ? "" : picks[pos] || "",
+    a = isReading(r) || (r.finished && !r.done[pos]) ? "" : picks[pos] || "",
     multi = q.answer.length > 1,
     exam = deferred(r) && !r.finished,
     order = optionOrder(r, q),
-    show = r.finished || mode === "study" || r.done[pos],
+    show = r.finished || mode === "study" ||
+      (mode === "recite" ? r.revealed?.[pos] : !exam && r.done[pos]),
     last = pos === ids.length - 1;
   if (isReading(r) && !r.finished && !r.seen?.[pos]) {
     (r.seen ??= {})[pos] = true;
@@ -675,10 +679,11 @@ function question() {
  ${q.paper && state.settings.source !== false ? `<small>${esc(q.paper)} · ${esc(q.id)}</small>` : ""}
  ${q.material ? `<details open><summary>阅读材料</summary><div class="text note">${rich(q.material)}</div></details>` : ""}
  <div class="text stem">${rich(q.stem)}</div>
+ ${exam && r.done[pos] ? "<small>本题已在逐题模式提交，交卷时会保留原判分。</small>" : ""}
  ${choicesHTML(r, q, a, order, show)}
  ${show ? `<section class="note stack explanation"><b class="${a === q.answer ? "right" : isReading(r) ? "" : "wrong"}">${isReading(r) ? "" : a === q.answer ? "回答正确　" : `${a ? "你的答案 " + displayLetters(order, a) : "未作答"}　`}正确答案 ${displayLetters(order, q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div>${order.some((v, i) => v !== i) ? `<small>解析中的原选项对应当前 ${order.map((v, i) => "ABCDEFGH"[v] + "→" + "ABCDEFGH"[i]).join("、")}</small>` : ""}</section>` : ""}
  ${show && !r.pk ? `<label>我的笔记<textarea id="note" rows="2" maxlength="2000">${esc(p.note)}</textarea></label>` : ""}
- <div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${btn("prefs", "练习设置", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
+ <div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
  <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div></div></div>`;
   runClock(r);
 }
@@ -857,7 +862,7 @@ async function act(action) {
         : pick.includes(x)
           ? pick.replace(x, "")
           : [...pick, x].sort().join("");
-    if (!deferred(r) && q.answer.length === 1 && state.settings.instant)
+    if (!deferred(r) && q.answer.length === 1 && (r.instant ?? state.settings.instant))
       return confirmAnswer(r, q, x);
   }
   if (a === "check") {
@@ -870,7 +875,10 @@ async function act(action) {
       "确认交卷",
       `还有 ${r.ids.filter((_, i) => !r.picks[i]).length} 题未答，未答按错误计分，不增加刷题量。${btn("finish", "确认交卷", "primary")}`,
     );
-  if (a === "finish") {
+  if (a === "finish" && isReading(r) && Object.values(r.picks).some(Boolean))
+    return popup("结束阅读", `<p>本组还有作答记录。切回练习可以继续答题，直接结束只保留已经判过的统计。</p>
+      <div class="row wrap">${btn("endReading", "结束阅读")}${btn("switchMode", "切回练习", "primary")}</div>`);
+  if (a === "finish" || a === "endReading") {
     modal.close();
     return finish();
   }

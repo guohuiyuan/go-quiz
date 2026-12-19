@@ -1,6 +1,7 @@
 """Regression tests for desktop SQLite, standalone Toy and Canvas exports."""
 
 import os
+import re
 from fixture import seed_test
 import subprocess
 import sys
@@ -29,6 +30,66 @@ def submit():
 def count(expected):
     assert page.evaluate("solvedCount()") == expected
 
+
+def live_switch():
+    begin("book", 3)
+    expect(page.locator("header [data-action=switchMode]")).to_contain_text("逐题确认")
+    for width in (320, 390, 768, 850, 1024, 1180):
+        page.set_viewport_size({"width": width, "height": 790})
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), width
+    click("pick:C")
+    click("check")
+    click("next")
+    click("pick:D")
+    click("switchMode")
+    click("live:recite")
+    click("reveal")
+    expect(page.locator(".explanation")).to_be_visible()
+    count(1)
+    click("switchMode")
+    click("live:study")
+    expect(page.locator(".explanation")).to_be_visible()
+    click("prefs")
+    page.select_option("#runFeedback", "batch")
+    page.fill("#bodySize", "22")
+    page.locator("#preferences button[type=submit]").click()
+    assert page.locator(".stem").evaluate("e=>getComputedStyle(e).fontSize") == "22px"
+    expect(page.locator(".explanation")).to_have_count(0)
+    expect(page.locator(".choice.selected")).to_contain_text("D")
+    page.evaluate("pending")
+    page.reload()
+    click("resume")
+    expect(page.locator("main")).to_contain_text("2 / 3")
+    expect(page.locator(".choice.selected")).to_contain_text("D")
+    click("prev")
+    click("pick:A")
+    expect(page.locator(".choice.selected")).to_contain_text("C")
+    expect(page.locator(".explanation")).to_have_count(0)
+    click("next")
+    click("switchMode")
+    click("live:instant")
+    click("pick:D")
+    expect(page.locator(".explanation")).to_contain_text("回答正确")
+    click("next")
+    click("switchMode")
+    click("live:batch")
+    click("pick:C")
+    submit()
+    expect(page.locator("main")).to_contain_text("100%")
+    assert page.evaluate("Object.values(state.data).reduce((n,q)=>n+(q.n||0),0)") == 3
+    click("home")
+    begin("exam", 2)
+    expect(page.locator("[data-action=switchMode]")).to_have_count(0)
+    click("prefs")
+    expect(page.locator("#runFeedback")).to_have_count(0)
+    page.fill("#bodySize","18")
+    page.locator("#preferences button[type=submit]").click()
+    expect(page.locator("#time")).to_have_text(re.compile(r"\d+:\d+"))
+    click("pick:C")
+    expect(page.locator(".explanation")).to_have_count(0)
+    submit()
+    click("home")
+    print("Live modes, answer preservation, reload, single grading, responsive layout and exam lock OK")
 
 def practice():
     begin("batch", 2)
@@ -199,7 +260,12 @@ def canvas(root):
         if(!checked||right!==0)throw Error("recall");
         hitLast();
         if(pos!==1||checked)throw Error("advance");
-        changeStyle(1);draw();
+        const current=pool[pos];
+        changeStyle(0);picked="C";changeStyle(2);changeStyle(1);draw();
+        if(pool[pos]!==current||pos!==1||picked!=="C")throw Error("switch lost current question");
+        buttons[1].fn();draw();
+        if(!largeText||pool[pos]!==current)throw Error("font");
+        reset();draw();
         while(!finish){
             if(checked||right!==0)throw Error("early feedback");
             picked=pool[pos].answer;hitLast()
@@ -261,6 +327,11 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     practice()
     leaderboard()
     print("Standalone Toy, de-duplication and opt-in rank SDK mock OK")
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.set_default_timeout(5500)
+    page.goto((root / "bilibili" / "index.html").as_uri())
+    live_switch()
     canvas(root / "douyin")
     print("Canvas batch, result review and recitation OK")
     browser.close()
