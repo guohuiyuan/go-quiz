@@ -1,0 +1,128 @@
+"""Run with a fresh SQLite database and Chromium (or set CHANNEL=msedge)."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+from playwright.sync_api import sync_playwright, expect
+
+binary = Path(sys.argv[1]).resolve()
+errors = []
+
+
+def click(action):
+    page.locator('[data-action="' + action + '"]').first.click()
+
+
+def test_quiz():
+    expect(page.locator(".hero")).to_contain_text("行测轻练")
+    click("setup:book")
+    page.fill("#count", "2")
+    click("start:book")
+    click("star")
+    click("pick:A")
+    click("check")
+    expect(page.locator(".note")).to_contain_text("正确答案 C")
+    click("next")
+    click("home")
+    page.reload()
+    click("resume")
+    expect(page.locator("main")).to_contain_text("2 / 2")
+    click("pick:D")
+    click("check")
+    click("finish")
+    expect(page.locator("main")).to_contain_text("50%")
+    click("wrong")
+    expect(page.locator("#results")).to_contain_text("一列车")
+    click("fav")
+    expect(page.locator("#results")).to_contain_text("一列车")
+    click("home")
+    click("setup:exam")
+    page.select_option("#min", "8")
+    expect(page.locator("#matched")).to_contain_text("匹配 1 题")
+    click("start:exam")
+    click("pick:C")
+    expect(page.locator(".note")).to_have_count(0)
+    click("submit")
+    click("finish")
+    expect(page.locator("main")).to_contain_text("100%")
+    click("history")
+    click("historyItem:0")
+    click("jump:0")
+    expect(page.locator(".note")).to_contain_text("回答正确")
+    click("home")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+
+def test_server(url):
+    page.goto(url)
+    test_quiz()
+    page.select_option("#switch", "junior-math")
+    expect(page.locator(".hero")).to_contain_text("初中数学")
+    click("setup:book")
+    page.select_option("#section", "代数")
+    page.select_option("#min", "3")
+    page.select_option("#max", "3")
+    click("start:book")
+    click("pick:C")
+    click("pick:B")
+    click("check")
+    expect(page.locator(".note")).to_contain_text("回答正确")
+    click("rate")
+    page.select_option("#rating", "6")
+    click("update:2")
+    expect(page.locator("[data-action=rate]")).to_contain_text("Lv. 6")
+    click("home")
+    click("banks")
+    click("export")
+    with page.expect_download() as download:
+        page.locator("a[download]").first.click()
+    with zipfile.ZipFile(download.value.path()) as z:
+        data = z.read("bank.js").decode()
+        assert '"level":6' in data and "行测轻练" not in data
+    click("close")
+    if os.getenv("XINGCE_ZIP"):
+        click("import")
+        page.set_input_files("#file", os.environ["XINGCE_ZIP"])
+        click("install")
+        expect(page.locator(".hero")).to_contain_text("3370", timeout=30000)
+        click("setup:study")
+        page.select_option("#section", "资料分析")
+        click("start:study")
+        expect(page.locator("details")).to_contain_text("阅读材料")
+        page.locator("img").first.scroll_into_view_if_needed()
+        page.locator("img").first.evaluate("img => img.decode()")
+        click("banks")
+        expect(page.locator('[data-action="export"]')).to_have_count(0)
+        assert page.request.get(url + "export/errrc-xingce/bilibili").status == 400
+
+
+with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
+    root = Path(tmp)
+    db = root / "test.db"
+    args = [binary, "-db", db]
+    browser = pw.chromium.launch(channel=os.environ.get("CHANNEL"))
+    page = browser.new_page(viewport={"width": 1180, "height": 820})
+    page.set_default_timeout(7000)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    s = subprocess.Popen([*args, "-serve"], stderr=subprocess.PIPE)
+    try:
+        url = s.stderr.readline().decode().split()[-1]
+        assert url.startswith("http://127.0.0.1:")
+        test_server(url)
+        print("Desktop HTTP + SQLite OK")
+    finally:
+        s.terminate()
+        logs = s.communicate()[1]
+        assert not logs, logs
+    subprocess.run([*args, "-export", "aptitude", "-out", root], check=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    with zipfile.ZipFile(root / "aptitude" / "bilibili.zip") as z:
+        z.extractall(root / "toy")
+    page.goto((root / "toy" / "index.html").as_uri())
+    test_quiz()
+    print("Mobile standalone Toy OK")
+    browser.close()
+    assert not errors, errors

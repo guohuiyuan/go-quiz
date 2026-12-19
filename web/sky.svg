@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 260">
+<defs>
+<linearGradient id="sea" x2=".25" y2="1"><stop stop-color="#83bfff"/><stop offset="1" stop-color="#507af0"/></linearGradient>
+<linearGradient id="fur" x2=".3" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#e6f3ff"/></linearGradient>
+<path id="spark" d="M0 -15 Q2 -2 12 0 Q2 2 0 15 Q-2 2 -12 0 Q-2 -2 0 -15" fill="#ffdc78" stroke="white" stroke-width="2"/>
+<g id="cloud" fill="white"><ellipse rx="90" ry="21"/><circle cx="-44" cy="-14" r="21"/><circle cx="3" cy="-21" r="36"/><circle cx="40" cy="-13" r="23"/></g>
+<g id="eye"><ellipse rx="10" ry="15" fill="#254680"/><path d="M-7 4 Q0 9 7 4 Q4 16 -4 11" fill="#60bafa"/><circle cx="-3" cy="-6" r="4" fill="#fff"/><circle cx="4" cy="2" r="2" fill="white"/></g>
+</defs>
+<use href="#cloud" transform="translate(557 110) scale(1.3)" opacity=".65"/>
+<use href="#cloud" transform="translate(167 170) scale(.8)" opacity=".65"/>
+<path d="M18 233Q98 167 185 207T385 207T620 163V260H0Z" fill="#b0d5ff"/>
+<use href="#cloud" transform="translate(510 253) scale(2.1)" fill="white"/>
+<use href="#cloud" transform="translate(176 259) scale(1.7)"/>
+<path d="M27 135C31 74 159 100 119 139S92 64 201 69" stroke="#fff" stroke-width="3" stroke-dasharray="6 7" stroke-linecap="round" fill="none"/>
+<g transform="translate(173 46) rotate(-12)" stroke="#5687da" stroke-width="2.5" stroke-linejoin="round"><path fill="white" d="M0 11L73 0L39 47L25 27Z"/><path d="M25 27L73 0L32 32L22 41Z" fill="#80baff"/></g>
+<use href="#spark" x="272" y="93"/><use href="#spark" x="520" y="58"/><use href="#spark" x="558" y="172"/>
+<use href="#spark" x="171" y="198"/>
+<g stroke="#34599d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path fill="url(#fur)" d="M428 230Q493 219 478 191C461 148 522 144 516 194Q512 238 447 253Z"/>
+<path fill="#87c2ff" d="M301 238Q286 143 380 139Q461 132 464 241Z"/>
+<path fill="url(#fur)" d="M287 95Q279 60 285 35Q290 12 342 55Q388 43 419 56Q468 12 474 42Q479 70 470 100C507 177 432 192 375 192C281 192 251 151 287 95Z"/>
+<path fill="#ffb5c6" stroke="none" d="M298 81Q283 22 325 63ZM436 64Q476 23 458 84Z"/>
+<path d="M351 59l10 8M378 54v11M405 59l-10 8" stroke="#add4ff" stroke-width="8"/>
+<path d="M267 123l22 5m-24 14 23-3m181-10 22-6m-22 17 23 4" stroke-width="3"/>
+<g stroke="none"><use href="#eye" x="335" y="120"/><use href="#eye" x="420" y="120"/>
+<g fill="#ffb5c6"><ellipse cx="312" cy="142" rx="15" ry="7"/><ellipse cx="445" cy="142" rx="15" ry="7"/></g></g>
+<path d="M365 139q6 9 13 0q8 9 13 0" fill="none" stroke-width="3"/>
+<path d="M446 66l5 11 12 2-9 8 2 12-11-6-11 5 3-12-9-9 13-1Z" fill="#ffda74" stroke-width="2.4"/>
+<path fill="#ffdf89" d="M302 167q47-5 76 17 34-24 79-20l-3 59H305Z"/>
+<path fill="url(#sea)" d="M289 172Q344 170 378 191Q415 168 469 171L451 239Q415 238 379 253Q337 237 306 240Z"/>
+<path d="M378 192v58" stroke="#4162be"/>
+<path d="M318 196l31 7m-28 6 17 4" stroke="#c7e6ff"/>
+<path fill="url(#fur)" d="M307 195C328 220 292 235 279 211C268 191 295 177 307 195ZM455 194C434 221 472 230 483 209C494 189 469 177 455 194Z"/>
+</g>
+<use href="#spark" transform="translate(421 209) scale(1.15)"/>
+<use href="#cloud" transform="translate(268 273) scale(.72)"/><use href="#cloud" transform="translate(489 274) scale(.8)"/>
+</svg>

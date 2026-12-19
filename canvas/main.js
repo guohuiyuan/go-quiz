@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// https://github.com/guohuiyuan/go-quiz
+const host = typeof dy === "undefined" ? null : dy;
+let signal;
+if (typeof dy !== "undefined") {
+  const ready = dy.deferFeedReady();
+  signal = () => ready();
+}
+const canvas = document.createElement("canvas");
+document.body.appendChild(canvas);
+const ctx = canvas.getContext("2d");
+let width,
+  height,
+  left,
+  topY,
+  bottom,
+  scale,
+  scroll = 0,
+  limit = 0,
+  drag = null,
+  buttons = [];
+let pool = [],
+  pos = 0,
+  right = 0,
+  picked = "",
+  checked = false,
+  finish = false,
+  band = 0,
+  info = false;
+const bands = [
+  [1, 8, "全部"],
+  [1, 2, "基础"],
+  [3, 5, "进阶"],
+  [6, 8, "挑战"],
+].filter(([lo, hi]) =>
+  packaged.questions.some((q) => q.level >= lo && q.level <= hi),
+);
+const blue = "#396fee",
+  ink = "#1d3967",
+  gray = "#536f99",
+  green = "#078264",
+  red = "#c44269";
+function reset() {
+  const [lo, hi] = bands[band],
+    seen = new Set();
+  pool = packaged.questions.filter(
+    (q) => q.level >= lo && q.level <= hi && !seen.has(q.id) && seen.add(q.id),
+  );
+  for (let i = pool.length - 1; i > 0; i--) {
+    let j = Math.floor(Math.random() * (i + 1));
+    const q = pool[i];
+    pool[i] = pool[j];
+    pool[j] = q;
+  }
+  pool = pool.slice(0, 10);
+  pos = right = scroll = 0;
+  checked = finish = false;
+  picked = "";
+}
+function resize() {
+  const w = window.innerWidth,
+    h = window.innerHeight,
+    d = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(w * d);
+  canvas.height = Math.round(h * d);
+  const snapshot = host && host.getSafeArea(),
+    area = snapshot && snapshot.safeArea;
+  let a = area ? area.left : 0,
+    b = area ? area.right : w;
+  for (const rect of snapshot?.avoidAreas || [])
+    if (rect.left > w * 0.65) b = Math.min(b, rect.left);
+  width = 360;
+  scale = Math.max(0.1, Math.min(1.5, (b - a) / width));
+  height = h / scale;
+  left = (a + b - width * scale) / 2;
+  topY = (area ? area.top : 0) / scale + 14;
+  bottom = (area ? area.bottom : h) / scale - 10;
+  ctx.setTransform(scale * d, 0, 0, scale * d, left * d, 0);
+  draw();
+}
+function box(x, y, w, h, color) {
+  const r = Math.min(14, h / 2, w / 2);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.fill();
+}
+function text(s, x, y, color = ink, size = 16, bold = false) {
+  ctx.fillStyle = color;
+  ctx.font = (bold ? "bold " : "") + size + "px sans-serif";
+  ctx.textBaseline = "top";
+  ctx.fillText(String(s), x, y);
+}
+function lines(s, size, w) {
+  ctx.font = size + "px sans-serif";
+  let result = [],
+    line = "";
+  for (const c of s) {
+    if (c === "\n" || ctx.measureText(line + c).width > w) {
+      result.push(line);
+      line = "";
+    }
+    if (c !== "\n") line += c;
+  }
+  result.push(line);
+  return result;
+}
+function para(s, x, y, w, size, color) {
+  for (const line of lines(s, size, w)) {
+    text(line, x, y, color, size);
+    y += size + 9;
+  }
+  return y;
+}
+function button(x, y, w, h, label, fn, on = true) {
+  box(x, y, w, h, on ? blue : "#ffffff");
+  text(
+    label,
+    x + (w - label.length * 15) / 2,
+    y + (h - 15) / 2,
+    on ? "white" : blue,
+    15,
+    true,
+  );
+  buttons.push({ x, y, w, h, fn });
+}
+function draw() {
+  ctx.fillStyle = "#eaf3ff";
+  ctx.fillRect(-left / scale, 0, canvas.width / scale, height + 1);
+  buttons = [];
+
+  let y = topY - scroll;
+  text("晴题  /  " + packaged.title.slice(0, 10), 14, y + 8, ink, 18, true);
+  button(
+    275,
+    y,
+    70,
+    34,
+    info ? "返回" : "关于",
+    () => {
+      info = !info;
+      scroll = 0;
+    },
+    false,
+  );
+  y += 50;
+  if (info) {
+    y = para(
+      packaged.title +
+        "\n\n题库来源\n" +
+        packaged.source +
+        "\n" +
+        packaged.license +
+        "\n\n晴题 · AGPL v3\nhttps://github.com/guohuiyuan/go-quiz",
+      15,
+      y,
+      330,
+      16,
+      ink,
+    );
+  } else if (finish) {
+    text("完成挑战", 15, y, ink, 26, true);
+    y += 60;
+    text("答对 " + right + " / " + pool.length + " 题", 15, y, green, 23, true);
+    y += 70;
+    button(15, y, 330, 50, "再来一组", reset);
+    y += 55;
+  } else {
+    const q = pool[pos];
+    const w = 340 / bands.length;
+    bands.forEach((b, i) =>
+      button(
+        13 + i * w,
+        y,
+        w - 6,
+        38,
+        b[2],
+        () => {
+          band = i;
+          reset();
+        },
+        i === band,
+      ),
+    );
+    y += 54;
+    text(
+      pos +
+        1 +
+        " / " +
+        pool.length +
+        "    Lv." +
+        q.level +
+        "   " +
+        (q.answer.length > 1 ? "多选" : "单选") +
+        " · " +
+        q.section.slice(0, 7),
+      15,
+      y,
+      gray,
+      14,
+    );
+    text("答对 " + right, 287, y, blue, 14, true);
+    y += 25;
+    box(15, y, 330, 6, "#d3e4ff");
+    box(15, y, (330 * (pos + 1)) / pool.length, 6, blue);
+    y += 20;
+    if (q.material) y = para(q.material, 15, y, 330, 15, gray) + 10;
+    y = para(q.stem, 15, y, 330, 18, ink) + 12;
+    q.options.forEach((o, i) => {
+      const letter = "ABCDEFGH"[i],
+        active = picked.includes(letter),
+        correct = checked && q.answer.includes(letter);
+      const color = correct ? green : active ? (checked ? red : blue) : "white";
+      const h = lines(o, 16, 272).length * 25 + 22;
+      box(14, y, 332, h, color);
+      text(letter, 28, y + 13, active || correct ? "white" : blue, 17, true);
+      para(o, 59, y + 12, 272, 16, active || correct ? "white" : ink);
+      buttons.push({
+        x: 14,
+        y,
+        w: 332,
+        h,
+        fn: () => {
+          if (checked) return;
+          picked =
+            q.answer.length === 1
+              ? letter
+              : active
+                ? picked.replace(letter, "")
+                : [...picked, letter].sort().join("");
+        },
+      });
+      y += h + 10;
+    });
+    if (checked) {
+      text(
+        (picked === q.answer ? "回答正确" : "再接再厉") +
+          "    正确答案 " +
+          q.answer,
+        15,
+        y + 4,
+        picked === q.answer ? green : red,
+        17,
+        true,
+      );
+      y += 37;
+      y = para(q.explanation, 15, y, 330, 15, gray) + 10;
+    }
+    button(
+      14,
+      y,
+      332,
+      50,
+      checked
+        ? pos === pool.length - 1
+          ? "查看成绩"
+          : "下一题"
+        : picked
+          ? "确认答案"
+          : "请选择答案",
+      () => {
+        if (!picked) return;
+        if (!checked) {
+          checked = true;
+          if (picked === q.answer) right++;
+          return;
+        }
+        checked = false;
+        picked = "";
+        scroll = 0;
+        pos++;
+        finish = pos === pool.length;
+      },
+      !!picked,
+    );
+    y += 65;
+  }
+  ctx.fillStyle = "#eaf3ff";
+  ctx.fillRect(0, 0, width, topY - 5);
+  ctx.fillRect(0, bottom, width, height - bottom);
+  limit = Math.max(0, y + scroll - bottom);
+  if (scroll > limit) {
+    scroll = limit;
+    draw();
+    return;
+  }
+  if (limit)
+    box(354, topY + ((bottom - topY - 32) * scroll) / limit, 4, 32, "#8badf7");
+}
+canvas.addEventListener("pointerdown", (e) => {
+  drag = { start: e.clientY, base: scroll, moved: false };
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dy = (drag.start - e.clientY) / scale;
+  if (Math.abs(dy) > 6) drag.moved = true;
+  if (drag.moved) {
+    scroll = Math.max(0, Math.min(limit, drag.base + dy));
+    draw();
+  }
+});
+canvas.addEventListener("pointercancel", () => (drag = null));
+canvas.addEventListener("pointerup", (e) => {
+  const x = (e.clientX - left) / scale,
+    y = e.clientY / scale,
+    old = drag;
+  drag = null;
+  if (!old || old.moved || y < topY || y > bottom) return;
+  const hit = buttons.find(
+    (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
+  );
+  if (hit) {
+    hit.fn();
+    draw();
+  }
+});
+reset();
+window.addEventListener("resize", resize);
+if (host) {
+  host.onSafeAreaChange(resize);
+  host.onLifecycleChange((s) => {
+    if (s.visible) resize();
+  });
+}
+resize();
+if (signal) signal();

@@ -1,0 +1,203 @@
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io/fs"
+	"path"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+type Bank struct {
+	ID        string     `json:"id"`
+	Title     string     `json:"title"`
+	Source    string     `json:"source"`
+	License   string     `json:"license"`
+	Questions []Question `json:"questions"`
+}
+type Question struct {
+	ID          string   `json:"id"`
+	Section     string   `json:"section"`
+	Level       int      `json:"level"`
+	Stem        string   `json:"stem"`
+	Options     []string `json:"options"`
+	Answer      string   `json:"answer"`
+	Explanation string   `json:"explanation"`
+	Material    string   `json:"material,omitempty"`
+	Paper       string   `json:"paper,omitempty"`
+	Topic       string   `json:"topic,omitempty"`
+}
+
+const personal = "errrc-xingce"
+
+var slug = regexp.MustCompile(`^[a-z][a-z0-9-]{1,47}$`)
+var key = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
+
+func (b Bank) validate() error {
+	if !slug.MatchString(b.ID) || strings.TrimSpace(b.Title) == "" || b.Source == "" || b.License == "" || len(b.Questions) == 0 {
+		return errors.New("请检查题库 id、标题、来源、许可与题目列表")
+	}
+	seen := map[string]bool{}
+	for i, q := range b.Questions {
+		k := q.ID + "\n" + q.Paper
+		if seen[k] || !key.MatchString(q.ID) || q.ID == "constructor" || strings.TrimSpace(q.Section) == "" || strings.TrimSpace(q.Stem) == "" || q.Level < 1 || q.Level > 8 || len(q.Options) < 2 || len(q.Options) > 8 || q.Answer == "" {
+			return fmt.Errorf("第 %d 题字段无效或编号重复 (%s)", i+1, q.ID)
+		}
+		seen[k] = true
+		last := '@'
+		for _, c := range q.Answer {
+			if c <= last || int(c-'A') >= len(q.Options) {
+				return fmt.Errorf("第 %d 题答案须为升序选项字母", i+1)
+			}
+			last = c
+		}
+		for _, o := range q.Options {
+			if strings.TrimSpace(o) == "" {
+				return fmt.Errorf("第 %d 题有空选项", i+1)
+			}
+		}
+	}
+	return nil
+}
+
+type Assets map[string][]byte
+
+func decode(data []byte) (Bank, Assets, error) {
+	if bytes.HasPrefix(data, []byte("PK")) {
+		z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return Bank{}, nil, err
+		}
+		var size uint64
+		root := "."
+		for _, f := range z.File {
+			if f.UncompressedSize64 > 8<<20 || len(z.File) > 20000 {
+				return Bank{}, nil, errors.New("压缩包条目超限")
+			}
+			size += f.UncompressedSize64
+			if size > 256<<20 {
+				return Bank{}, nil, errors.New("解压大小超限")
+			}
+			if path.Base(f.Name) == "LICENSE" {
+				root = path.Dir(f.Name)
+			}
+		}
+		dir, err := fs.Sub(z, root)
+		if err != nil {
+			return Bank{}, nil, err
+		}
+		return xingce(dir)
+	}
+	var b Bank
+	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte{239, 187, 191}), &b); err != nil {
+		return b, nil, err
+	}
+	if b.ID == personal || strings.Contains(strings.ToLower(b.Source), "errrc") {
+		return b, nil, errors.New("请通过上游原版 ZIP 导入行测真题")
+	}
+	return b, nil, b.validate()
+}
+
+var heading = regexp.MustCompile(`(?m)^#{2,3} (?:材料 \d+|第 \d+ 题[　 \t]*<sub>qid (\d+) · (.*?)</sub>)[ \t]*$`)
+var option = regexp.MustCompile(`(?m)^- \*\*([A-H])\*\*\. `)
+var picture = regexp.MustCompile(`<img [^>]*src="\.\./90-图片/((?:题目图|公式图)/[a-zA-Z0-9.-]+)"[^>]*>`)
+var tags = regexp.MustCompile(`</?(?:p|u|br)\s*/?>`)
+var prop = regexp.MustCompile(`(?m)^(模块|试卷): "(.+)"$`)
+
+func plain(s string) string {
+	s = picture.ReplaceAllString(s, "[img:$1]")
+	s = strings.NewReplacer("</p>", "\n", "<br>", "\n", "<br/>", "\n", "<br />", "\n").Replace(s)
+	return strings.TrimSpace(html.UnescapeString(tags.ReplaceAllString(s, "")))
+}
+func parsePaper(s string) ([]Question, error) {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	fields := map[string]string{}
+	for _, v := range prop.FindAllStringSubmatch(s, -1) {
+		fields[v[1]] = v[2]
+	}
+	var out []Question
+	var material string
+	offsets := heading.FindAllStringSubmatchIndex(s, -1)
+	if len(offsets) == 0 || fields["试卷"] == "" {
+		return nil, errors.New("无法识别试卷标题")
+	}
+	for i, h := range offsets {
+		end := len(s)
+		if i+1 < len(offsets) {
+			end = offsets[i+1][0]
+		}
+		body := strings.TrimSuffix(strings.TrimSpace(s[h[1]:end]), "---")
+		if h[2] < 0 {
+			material = plain(body)
+			continue
+		}
+		q := Question{ID: s[h[2]:h[3]], Topic: s[h[4]:h[5]], Section: fields["模块"], Paper: fields["试卷"], Material: material}
+		text, solution, ok := strings.Cut(body, "**答案**：")
+		if !ok {
+			return nil, fmt.Errorf("题 %s 缺少答案", q.ID)
+		}
+		a, e, _ := strings.Cut(solution, "**官方解析**")
+		q.Answer = strings.TrimSpace(a)
+		q.Explanation = plain(e)
+		parts := option.Split(text, -1)
+		q.Stem = plain(parts[0])
+		for _, v := range parts[1:] {
+			q.Options = append(q.Options, plain(strings.TrimSuffix(strings.TrimSpace(v), "✅")))
+		}
+		if strings.Contains(q.Stem, "- （选项）[]") {
+			q.Stem = strings.TrimSpace(strings.ReplaceAll(q.Stem, "- （选项）[]", ""))
+			q.Options = []string{"正确", "错误"}
+		}
+		// A starting estimate for personal practice. Manual ratings take precedence.
+		q.Level = min(8, 1+utf8.RuneCountInString(q.Explanation)/130+len(q.Answer)-1)
+		if q.Material != "" || q.Section == "数量关系" {
+			q.Level = min(8, q.Level+1)
+		}
+		out = append(out, q)
+	}
+	return out, nil
+}
+func xingce(dir fs.FS) (Bank, Assets, error) {
+	b := Bank{ID: personal, Title: "行测真题", Source: "ERRRC/xingcezhenti · https://github.com/ERRRC/xingcezhenti"}
+	license, err := fs.ReadFile(dir, "LICENSE")
+	if err != nil || !bytes.Contains(license, []byte("ERRRC")) {
+		return b, nil, errors.New("需要带有原始 LICENSE 的 ERRRC/xingcezhenti 仓库")
+	}
+	b.License = string(license)
+	files, err := fs.Glob(dir, "0[1-6]-*/*.md")
+	if err != nil {
+		return b, nil, err
+	}
+	assets := Assets{}
+	for _, name := range files {
+		if path.Base(name) == "README.md" {
+			continue
+		}
+		data, err := fs.ReadFile(dir, name)
+		if err != nil {
+			return b, nil, err
+		}
+		qs, err := parsePaper(string(data))
+		if err != nil {
+			return b, nil, fmt.Errorf("%s: %w", name, err)
+		}
+		b.Questions = append(b.Questions, qs...)
+		for _, v := range picture.FindAllStringSubmatch(string(data), -1) {
+			if _, ok := assets[v[1]]; ok {
+				continue
+			}
+			img, err := fs.ReadFile(dir, "90-图片/"+v[1])
+			if err != nil {
+				return b, nil, err
+			}
+			assets[v[1]] = img
+		}
+	}
+	return b, assets, b.validate()
+}

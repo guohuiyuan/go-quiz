@@ -1,0 +1,8 @@
+/dist/
+/node_modules/
+*.exe
+*.db*
+/go-quiz
+*.zip
+*.log
+.DS_Store
