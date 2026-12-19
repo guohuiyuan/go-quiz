@@ -11,19 +11,45 @@ import (
 )
 
 func init() { runtime.LockOSThread() }
+
+// WebView2 window dimensions are physical pixels. Keep the original logical
+// size at higher display scales, leaving space for the taskbar on small screens.
+func initialSize(dpi, workWidth, workHeight uint) (uint, uint) {
+	fit := func(logical, available uint) uint {
+		size := (logical*dpi + 48) / 96
+		margin := 32 * dpi / 96
+		if available > margin {
+			return min(size, available-margin)
+		}
+		return size
+	}
+	return fit(1180, workWidth), fit(820, workHeight)
+}
+
 func desktop(url string) {
 	appID, _ := windows.UTF16PtrFromString("Guohuiyuan.GoQuiz")
 	windows.NewLazySystemDLL("shell32.dll").NewProc("SetCurrentProcessExplicitAppUserModelID").Call(uintptr(unsafe.Pointer(appID)))
-	v := webview.NewWithOptions(webview.WebViewOptions{AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "晴题 · Go Quiz", Width: 1180, Height: 820, Center: true, IconId: 1}})
+	user := windows.NewLazySystemDLL("user32.dll")
+	dpi := uint(96)
+	if proc := user.NewProc("GetDpiForSystem"); proc.Find() == nil {
+		if value, _, _ := proc.Call(); value != 0 {
+			dpi = uint(value)
+		}
+	}
+	var work windows.Rect
+	const spiGetWorkArea = 0x0030
+	user.NewProc("SystemParametersInfoW").Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&work)), 0)
+	width, height := initialSize(dpi, uint(work.Right-work.Left), uint(work.Bottom-work.Top))
+	v := webview.NewWithOptions(webview.WebViewOptions{AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "晴题 · Go Quiz", Width: width, Height: height, Center: true, IconId: 1}})
 	if v == nil {
 		log.Fatal("WebView2 初始化失败")
 	}
 	defer v.Destroy()
 	// Explicit window icons take priority over the shared WebView class icon.
-	user := windows.NewLazySystemDLL("user32.dll")
 	var module windows.Handle
 	if windows.GetModuleHandleEx(0, nil, &module) == nil {
-		for kind, size := range []uintptr{16, 32} {
+		for kind, metric := range []uintptr{49, 11} { // SM_CXSMICON, SM_CXICON
+			size, _, _ := user.NewProc("GetSystemMetrics").Call(metric)
 			icon, _, _ := user.NewProc("LoadImageW").Call(uintptr(module), 1, 1, size, size, 0x8000)
 			if icon != 0 {
 				user.NewProc("SendMessageW").Call(uintptr(v.Window()), 0x80, uintptr(kind), icon)

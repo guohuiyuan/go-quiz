@@ -44,7 +44,7 @@ subprocess.run(
         "go-winres",
         "simply",
         "--manifest",
-        "none",
+        "gui",  # Include the PerMonitorV2 manifest in every Windows build.
         "--arch",
         "amd64,arm64,386",
         "--icon",

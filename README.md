@@ -130,7 +130,7 @@ E2E 依赖 Playwright，环境变量 `CHANNEL=msedge` 可指定浏览器。可�
 
 ## 致谢和许可
 
-写题人物标志由 ImageGen 根据作者提供的角色参考图生成。修改 [Logo 源图](artwork/logo.png) 后，可安装 Playwright、Chromium 和 `go install github.com/tc-hib/go-winres@v0.3.3`，执行 `python scripts/icons.py` 重建网页、浏览器标签和 Windows 多尺寸图标。Windows 资源已随源码提交，普通构建无需重建。
+写题人物标志由 ImageGen 根据作者提供的角色参考图生成。修改 [Logo 源图](artwork/logo.png) 后，可安装 Playwright、Chromium 和 `go install github.com/tc-hib/go-winres@v0.3.3`，执行 `python scripts/icons.py` 重建网页、浏览器标签和 Windows 多尺寸图标。Windows 资源包含 PerMonitorV2 高 DPI 声明，已随源码提交，普通构建无需重建。
 
 PDF 内嵌 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 的 400 字重，采用 [SIL Open Font License 1.1](fonts/OFL.txt)，可在「来源与许可」查看。
 
