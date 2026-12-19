@@ -10,7 +10,7 @@
 
 点击首页左侧头像，可以设置本机昵称和头像（PNG、JPEG 或 WebP，最大 3 MiB）。头像、昵称和作答记录不会进入导出作品。
 
-[在线刷行测真题](https://guohuiyuan.github.io/go-quiz-banks/) · [下载应用](https://github.com/guohuiyuan/go-quiz/releases) · [题库仓库](https://github.com/guohuiyuan/go-quiz-banks)。发行包内置行测真题，源码运行时可先执行 `python scripts/bank.py`，也可启动后手动导入。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
+[在线刷行测真题](https://guohuiyuan.github.io/go-quiz-banks/) · [下载应用](https://github.com/guohuiyuan/go-quiz/releases) · [题库仓库](https://github.com/guohuiyuan/go-quiz-banks)。GitHub Release、Docker 和默认源码构建均不带题目。首次使用请导入题库，升级沿用已有数据库。网页版行测和三端作品默认内置行测。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
 
 - 点「导入 → 链接导入」读取公开仓库，或在「本地文件」中选择知晴 JSON、行测 ZIP。从本地文件导入同 ID 题库时会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
 - 点「顺序练习」或「随机练习」，按章节、原卷、题型、难度和练习记录筛选。单选、判断可在设置中开启点选即提交，多选需要确认。
@@ -118,6 +118,17 @@ go build -tags server -o quiz-server .
 
 第二行只在本机 127.0.0.1 启动网页服务。第三行构建无需桌面依赖的版本，运行时加 `-serve`。使用 `-db 文件名` 可指定独立数据库。Windows 窗口版构建见 [工作流](.github/workflows/release.yml)。
 
+## 自建离线版
+
+只把希望内置的题库放入 `banks/`，普通题库用 `<题库ID>.json`。需要行测时先运行 `python scripts/bank.py` 下载校验，已有文件可用 `python scripts/bank.py /path/to/errrc-xingce.zip`。然后选择一种构建方式。
+
+```sh
+go build -tags bundled -o quiz-offline .
+go build -tags server,bundled -o quiz-web-offline .
+```
+
+带 `bundled` 的版本启动时安装缺少的题库。已有同 ID 的自建题库不会被覆盖。默认构建即使本机存在这些文件也不会打包。详见[题库制作规范](https://github.com/guohuiyuan/go-quiz-banks/blob/main/docs/FORMAT.md)。
+
 ## 按平台选题库
 
 打开「题库 → 按平台打包」，分别勾选 B 站 Toy、抖音小站和小红书小工具需要的题库。可下载合集或保存 JSON 清单交给 `-plan`。清单中的每个平台对应题库 ID 数组，留空即跳过。小红书按整卷分册，每册独立保存进度。打包只在本地完成。行测来源与许可随包保留，现有免费发布许可覆盖 B 站 Toy 和抖音小站，小红书须单独确认授权后发布。
@@ -126,7 +137,7 @@ go build -tags server -o quiz-server .
 
 ```sh
 python scripts/bank.py
-go run . -plan platforms.example.json -out dist
+go run . -db dist/export.db -import banks/errrc-xingce.zip -plan platforms.example.json -out dist
 go run . -import /path/to/my-bank.json -export my-bank
 ```
 
@@ -158,7 +169,7 @@ docker build -t go-quiz .
 docker run --rm -p 127.0.0.1:8080:8080 -v go-quiz-data:/data go-quiz
 ```
 
-用浏览器打开 `http://127.0.0.1:8080/`。首次构建发行包会从固定的 [题库提交](https://github.com/guohuiyuan/go-quiz-banks/commit/fcd423416191cbe0f73328162feb492581a3aa81) 下载并核验 SHA-256。仓库内不保存题库副本。
+用浏览器打开 `http://127.0.0.1:8080/`。只有手动运行 `python scripts/bank.py` 时才从固定的 [题库提交](https://github.com/guohuiyuan/go-quiz-banks/commit/fcd423416191cbe0f73328162feb492581a3aa81) 下载并核验 SHA-256。仓库内不保存题库副本。
 
 ## 测试
 

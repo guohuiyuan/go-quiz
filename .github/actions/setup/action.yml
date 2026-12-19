@@ -1,4 +1,4 @@
-name: Prepare Go and verified question bank
+name: Prepare Go and version
 description: Configure a reproducible build for all native targets
 runs:
   using: composite
@@ -8,7 +8,6 @@ runs:
         go-version-file: go.mod
     - shell: bash
       run: |
-        python3 scripts/bank.py
         version=0.0.0
         if [[ "$GITHUB_REF_TYPE" == tag ]]; then
           version="${GITHUB_REF_NAME#v}"

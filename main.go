@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-//go:embed minitool/* web/* banks/* canvas/* LICENSE fonts/OFL.txt
+//go:embed minitool/* web/* canvas/* LICENSE fonts/OFL.txt
 var bundle embed.FS
 
 type store struct{ *sql.DB }
@@ -51,32 +51,6 @@ func retired(id, title string) bool {
 	return false
 }
 
-func (s store) seed() error {
-	raw, err := bundle.ReadFile("banks/errrc-xingce.zip")
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var count int
-	if err = s.QueryRow("SELECT count(*) FROM banks WHERE id=?", personal).Scan(&count); err != nil {
-		return err
-	}
-	if count != 0 {
-		return s.syncBundledRatings(raw)
-	}
-	var previous string
-	err = s.QueryRow("SELECT v FROM preference WHERE k='current'").Scan(&previous)
-	if err != nil && err != sql.ErrNoRows {
-		return err
-	}
-	if _, err = s.install(raw); err == nil && previous != "" {
-		_, err = s.Exec("UPDATE preference SET v=? WHERE k='current'", previous)
-	}
-	return err
-}
-
 func (s store) install(data []byte) (Bank, error) {
 	b, assets, err := decode(data)
 	if err != nil {
@@ -100,7 +74,8 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 		if err != nil && err != sql.ErrNoRows {
 			return b, err
 		}
-		if (option.Status == "new" && err != sql.ErrNoRows) || (option.Status != "new" && (err != nil || sha256.Sum256(old) != option.prior)) {
+		isNew := option.Status == "new" || option.Status == "builtin"
+		if (isNew && err != sql.ErrNoRows) || (!isNew && (err != nil || sha256.Sum256(old) != option.prior)) {
 			return b, errors.New("本地题库已变化，请重新加载链接")
 		}
 	}
@@ -119,7 +94,11 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 			}
 		}
 	}
-	if _, err = tx.Exec("INSERT OR REPLACE INTO preference VALUES('current',?)", b.ID); err != nil {
+	selectBank := "INSERT OR REPLACE INTO preference VALUES('current',?)"
+	if option != nil && option.Status == "builtin" {
+		selectBank = "INSERT OR IGNORE INTO preference VALUES('current',?)"
+	}
+	if _, err = tx.Exec(selectBank, b.ID); err != nil {
 		return b, err
 	}
 	return b, tx.Commit()
