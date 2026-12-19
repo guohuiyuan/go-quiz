@@ -71,8 +71,52 @@ def test_quiz():
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
 
 
+def test_pdf(url):
+    page.locator(".brand-logo").evaluate("e=>e.decode()")
+    assert page.locator(".brand-logo").evaluate("e=>e.naturalWidth") == 512
+    assert page.locator('link[rel="icon"]').first.get_attribute("href") == "favicon.ico"
+    assert page.request.get(url + "favicon.ico").body()[:6] == bytes([0, 0, 1, 0, 9, 0])
+    click("about")
+    click("fontLicense")
+    expect(page.locator("dialog")).to_contain_text("SIL OPEN FONT LICENSE")
+    click("close")
+    click("setup:exam")
+    expect(page.locator("#order")).to_have_value("random")
+    page.fill("#count", "5")
+    with page.expect_request("**/pdf/aptitude") as sent, page.expect_download() as dl:
+        page.click("#pdf")
+    ids = sent.value.post_data_json["ids"]
+    assert len(set(ids)) == 5 and dl.value.path().read_bytes().startswith(b"%PDF-")
+    page.select_option("#part", "both")
+    page.select_option("#layout", "quick")
+    page.check("#explain")
+    with page.expect_request("**/pdf/aptitude") as sent, page.expect_download() as dl:
+        page.click("#pdf")
+    assert sent.value.post_data_json["ids"] == ids
+    with zipfile.ZipFile(dl.value.path()) as z:
+        assert len(z.namelist()) == 2 and all(
+            z.read(n).startswith(b"%PDF-") for n in z.namelist()
+        )
+    click("start:exam")
+    click("card")
+    click("currentPDF")
+    expect(page.locator("#part")).to_have_count(0)
+    click("close")
+    click("submit")
+    click("finish")
+    click("currentPDF")
+    page.select_option("#part", "answers")
+    with page.expect_request("**/pdf/aptitude") as sent, page.expect_download() as dl:
+        page.click("#pdf")
+    assert sent.value.post_data_json["ids"] == ids
+    assert dl.value.path().read_bytes().startswith(b"%PDF-")
+    click("close")
+    click("home")
+
+
 def test_server(url):
     page.goto(url)
+    test_pdf(url)
     click("profile")
     page.fill("#nickname", "LocalProfileOnly")
     page.set_input_files(
@@ -114,6 +158,35 @@ def test_server(url):
         page.set_input_files("#file", os.environ["XINGCE_ZIP"])
         click("install")
         expect(page.locator(".hero")).to_contain_text("3370", timeout=30000)
+        expect(page.locator(".hero")).to_contain_text(
+            "72 套卷 · 卷内 8418 题 · 去重 3370 题"
+        )
+        click("countMode:paper")
+        expect(page.locator(".chapter").first).to_contain_text("1011")
+        click("setup:exam")
+        expect(page.locator("#matched")).to_contain_text("匹配 8418 题")
+        page.locator("#paper").select_option(index=1)
+        page.select_option("#order", "original")
+        click("useAll")
+        total = page.input_value("#count")
+        assert 30 <= int(total) <= 180
+        with (
+            page.expect_request("**/pdf/errrc-xingce") as sent,
+            page.expect_download(timeout=30000) as dl,
+        ):
+            page.click("#pdf")
+        actual = sent.value.post_data_json["ids"]
+        assert actual == sorted(actual) and len(actual) == int(total)
+        assert dl.value.path().read_bytes().startswith(b"%PDF-")
+        expect(page.locator("#paper option:checked")).to_contain_text(
+            "· " + total + " 题"
+        )
+        click("close")
+        click("banks")
+        expect(page.locator("#results")).to_contain_text("共 8418 题")
+        click("countMode:unique")
+        expect(page.locator("#results")).to_contain_text("共 3370 题")
+        click("home")
         n = page.locator(".ranges button small").first.inner_text()
         click("range:0")
         expect(page.locator("#matched")).to_contain_text("匹配 " + n)
@@ -122,8 +195,8 @@ def test_server(url):
         page.select_option("#section", "资料分析")
         click("start:study")
         expect(page.locator("details")).to_contain_text("阅读材料")
-        page.locator("img").first.scroll_into_view_if_needed()
-        page.locator("img").first.evaluate("img => img.decode()")
+        page.locator("main img").first.scroll_into_view_if_needed()
+        page.locator("main img").first.evaluate("img => img.decode()")
         click("banks")
         expect(page.locator('[data-action="export"]')).to_have_count(0)
         assert page.request.get(url + "export/errrc-xingce/bilibili").status == 400

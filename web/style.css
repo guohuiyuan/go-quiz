@@ -765,9 +765,8 @@ nav .on {
   margin: auto;
   transition: transform 0.3s;
 }
-.portrait[src*="sky.svg"],
 .portrait.default {
-  object-position: 68% center;
+  object-position: center;
   background: #b8defa;
 }
 .edit:after {
@@ -1146,5 +1145,99 @@ nav .on {
   }
   .journal .box {
     padding: 11px;
+  }
+}
+
+.brand-logo {
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(0 3px 6px #29408930);
+}
+@media (max-width: 760px) {
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+.counter {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.counter button {
+  padding: 6px 9px;
+}
+.pdf-controls {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 15px;
+  gap: 10px;
+}
+.pdf-controls input {
+  width: auto;
+  accent-color: #dc78a5;
+}
+.pdf-controls [hidden],
+#pdfStatus:empty {
+  display: none;
+}
+#pdfStatus {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+dialog .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+dialog label,
+dialog select,
+dialog input {
+  min-width: 0;
+  max-width: 100%;
+}
+dialog .stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@media (max-width: 430px) {
+  .pdf-controls select {
+    font-size: 13px;
+    padding: 9px 4px;
+  }
+}
+
+.profile .counter {
+  grid-column: 1/-1;
+  margin-top: 12px;
+}
+.profile .counter .row {
+  gap: 6px;
+}
+.profile .counter button {
+  font-size: 12px;
+  padding: 7px;
+}
+.profile .counter small {
+  font-size: 11px;
+  text-align: center;
+}
+html {
+  scroll-padding-top: 82px;
+}
+@media (max-width: 760px) {
+  html {
+    scroll-padding-bottom: 82px;
+  }
+  .article button {
+    scroll-margin-bottom: 76px;
+  }
+  .profile .counter {
+    margin-top: 0;
+  }
+}
+@media (max-width: 380px) {
+  .hero p {
+    font-size: 13px;
+    letter-spacing: 0;
   }
 }

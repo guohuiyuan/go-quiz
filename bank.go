@@ -114,7 +114,7 @@ var heading = regexp.MustCompile(`(?m)^#{2,3} (?:材料 \d+|第 \d+ 题[　 \t]*
 var option = regexp.MustCompile(`(?m)^- \*\*([A-H])\*\*\. `)
 var picture = regexp.MustCompile(`<img [^>]*src="\.\./90-图片/((?:题目图|公式图)/[a-zA-Z0-9.-]+)"[^>]*>`)
 var tags = regexp.MustCompile(`</?(?:p|u|br)\s*/?>`)
-var prop = regexp.MustCompile(`(?m)^(模块|试卷): "(.+)"$`)
+var prop = regexp.MustCompile(`(?m)^(模块|试卷|题数): "(.+)"$`)
 
 func plain(s string) string {
 	s = picture.ReplaceAllString(s, "[img:$1]")
@@ -162,6 +162,9 @@ func parsePaper(s string) ([]Question, error) {
 		}
 		q.Rating = estimate(q)
 		out = append(out, q)
+	}
+	if n, ok := fields["题数"]; ok && n != fmt.Sprint(len(out)) {
+		return nil, fmt.Errorf("%s · %s 应有 %s 题，实际解析 %d 题", fields["试卷"], fields["模块"], n, len(out))
 	}
 	return out, nil
 }

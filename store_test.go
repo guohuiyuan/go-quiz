@@ -30,6 +30,15 @@ func TestAPI(t *testing.T) {
 		return w.Body.String()
 	}
 	call("POST", "/state/aptitude", "{}", false, 403)
+	call("POST", "/pdf/aptitude", "{}", false, 403)
+	call("POST", "/pdf/aptitude", "{}", true, 400)
+	rawPDF := call("POST", "/pdf/aptitude", `{"ids":[2,0],"layout":"portrait","part":"questions"}`, true, 200)
+	if !strings.HasPrefix(rawPDF, "%PDF-") {
+		t.Fatal("expected PDF")
+	}
+	if !strings.Contains(call("GET", "/font-license", "", false, 200), "SIL OPEN FONT LICENSE") {
+		t.Fatal("font license missing")
+	}
 	call("POST", "/state/aptitude", "{", true, 400)
 	call("POST", "/import", "{}", true, 400)
 	call("GET", "/export/errrc-xingce/douyin", "", false, 400)

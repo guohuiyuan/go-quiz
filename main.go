@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-//go:embed web/* banks/*.json canvas/* LICENSE
+//go:embed web/* banks/*.json canvas/* LICENSE fonts/OFL.txt
 var bundle embed.FS
 
 type store struct{ *sql.DB }
@@ -93,6 +93,12 @@ func (s store) install(data []byte) (Bank, error) {
 func (s store) router(host string) http.Handler {
 	mux := http.NewServeMux()
 	s.profileRoutes(mux)
+	mux.HandleFunc("POST /pdf/{id}", s.pdfHandler)
+	mux.HandleFunc("GET /font-license", func(w http.ResponseWriter, r *http.Request) {
+		data, _ := bundle.ReadFile("fonts/OFL.txt")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write(data)
+	})
 	dir, _ := fs.Sub(bundle, "web")
 	mux.Handle("GET /", http.FileServer(http.FS(dir)))
 	mux.HandleFunc("GET /banks", func(w http.ResponseWriter, r *http.Request) {
@@ -256,5 +262,5 @@ func main() {
 	}
 	go run()
 	defer srv.Close()
-	desktop(url)
+	desktop(url + "?desktop=1")
 }

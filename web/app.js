@@ -92,6 +92,8 @@ let bank,
   state,
   all,
   positions,
+  distinct,
+  papers,
   view = "home",
   timer,
   pending = Promise.resolve(),
@@ -162,7 +164,11 @@ async function load(id) {
     data: Object.assign(Object.create(null), saved.data),
     levels: Object.assign(Object.create(null), saved.levels),
   };
-  all = unique(items());
+  distinct = unique(items());
+  all = state.byPaper ? items() : distinct;
+  papers = new Map();
+  for (const { paper } of items())
+    if (paper) papers.set(paper, (papers.get(paper) || 0) + 1);
   positions = new Map(items().map((q, i) => [q, i]));
   if (!solo && id) await request("/select/" + bank.id, "");
   render("home");
@@ -171,7 +177,7 @@ function head() {
   document.body.classList.toggle("landing", view === "home");
   updateBar();
   $("header").innerHTML =
-    `<div><button class="brand" data-action="home"><span class="logo">${icon("book")}</span>晴题</button><nav>${Object.entries(
+    `<div><button class="brand" data-action="home"><img class="brand-logo" src="logo.png" alt="">晴题</button><nav>${Object.entries(
       nav,
     )
       .map(([k, n]) => btn(k, n, view === k ? "on" : "", k))
@@ -204,12 +210,12 @@ function petals() {
   return `<div class="petals" aria-hidden="true">${Array.from({ length: 15 }, (_, i) => `<i style="left:${(i * 47) % 100}%;animation-duration:${8 + (i % 6)}s;animation-delay:-${i * 1.31}s"></i>`).join("")}</div>`;
 }
 const avatar = () =>
-  `<img class="portrait ${nickname === "我的学习" ? "default" : ""}" alt="头像" src="${solo ? "sky.svg" : "/avatar?v=" + avatarVersion}">`;
+  `<img class="portrait ${nickname === "我的学习" ? "default" : ""}" alt="头像" src="${solo ? "logo.png" : "/avatar?v=" + avatarVersion}">`;
 function home() {
   const practiced = all.filter((q) => progress(q).n).length,
     pct = Math.round((100 * practiced) / all.length);
-  const n = all.reduce((a, q) => a + (progress(q).n || 0), 0),
-    correct = all.reduce((a, q) => a + (progress(q).ok || 0), 0);
+  const n = distinct.reduce((a, q) => a + (progress(q).n || 0), 0),
+    correct = distinct.reduce((a, q) => a + (progress(q).ok || 0), 0);
   const list = sections()
     .map((s, i) => {
       const qs = all.filter((q) => q.section === s),
@@ -222,8 +228,8 @@ function home() {
     })
     .join("");
   main.innerHTML = `<section class="hero">${petals()}<h1>${esc(bank.title)}</h1>
- <p>${current() ? `上次练到第 ${current().pos + 1} 题，共 ${current().ids.length} 题` : `${sections().length} 个章节　·　${all.length} 道题目`}</p>
- ${btn(current() ? "resume" : "setup:random", (current() ? "继续练习" : "开始练习") + icon("arrow"), "primary")}
+ <p>${bankSize()}</p>
+ ${btn(current() ? "resume" : "setup:random", (current() ? `继续练习 · ${current().pos + 1}/${current().ids.length}` : "开始练习") + icon("arrow"), "primary")}
  <svg class="waves" viewBox="0 0 1200 65" preserveAspectRatio="none"><path opacity=".42" d="M0 13Q270 -20 620 27T1200 7V66H0Z"/><path opacity=".6" d="M0 14Q340 78 730 22T1200 27V66H0Z"/><path d="M0 29Q300 0 600 37T1200 26V66H0Z"/></svg></section>
  <div class="journal"><aside class="stack"><section class="box profile">
  <div class="identity">${solo ? avatar() : btn("profile", avatar(), "edit")}<div class="bio"><h2>${esc(nickname)}</h2><small>${personal() ? "真题自习室" : "晴题自习室"}</small></div></div>
@@ -234,9 +240,9 @@ function home() {
  ])}
  <div class="progress"><div class="split"><small>题库进度</small><b>${pct}%</b></div><div class="bar"><i style="width:${pct}%"></i></div>
  <div class="split"><small>正确率　${n ? Math.round((correct * 100) / n) + "%" : "—"}</small>${btn("history", "学习记录", "flat compact")}</div></div>
- <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>
+ <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>${counter()}
  </section></aside>
- <div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", "按难度组卷", "on compact", "settings")}</div>
+ <div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", solo ? "按难度组卷" : "按难度组卷 / PDF", "on compact", "settings")}</div>
  <div class="modes">${Object.entries(modes)
    .map(([k, [t, d]]) =>
      btn(
@@ -271,13 +277,22 @@ function updateBar() {
   document.body.classList.toggle("floating", window.scrollY > 90);
 }
 window.addEventListener("scroll", updateBar, { passive: true });
+function bankSize() {
+  return papers.size
+    ? `${papers.size} 套卷 · 卷内 ${items().length} 题 · 去重 ${distinct.length} 题`
+    : `${sections().length} 个章节　·　${all.length} 道题目`;
+}
+function counter() {
+  if (distinct.length === items().length) return "";
+  return `<div class="counter"><div class="row wrap">${btn("countMode:unique", "按题号去重", "compact " + (!state.byPaper ? "on" : ""))}${btn("countMode:paper", "按原卷计数", "compact " + (state.byPaper ? "on" : ""))}</div><small>同一题号的练习记录、收藏和难度共享</small></div>`;
+}
 function switcher() {
   return select(
     "switch",
     "",
     banks.map((b) => [
       b.id,
-      b.title + " · " + b.n + (b.id === "errrc-xingce" ? " 卷内题次" : " 题"),
+      b.title + " · " + b.n + (b.id === "errrc-xingce" ? " 题次" : " 题"),
     ]),
     bank.id,
   );
@@ -288,6 +303,87 @@ function sections() {
 function options(list) {
   return [["", "全部"], ...list.map((v) => [v, v])];
 }
+function pdfControls(locked = false) {
+  return `<div class="pdf-controls stack">
+ <div class="fields">
+ ${select(
+   "layout",
+   "做题本版式",
+   [
+     ["portrait", "竖版 A4 · 每页 3 题"],
+     ["wide", "横版 · 每页 1 题"],
+     ["quick", "速刷 A4 · 每页 7 题"],
+   ],
+   "portrait",
+ )}
+ ${
+   locked
+     ? ""
+     : select(
+         "part",
+         "导出内容",
+         [
+           ["questions", "题目册 PDF"],
+           ["answers", "答案册 PDF"],
+           ["both", "题目＋答案 ZIP"],
+         ],
+         "questions",
+       )
+ }
+ </div>
+ <label class="row" id="withExplain" hidden><input type="checkbox" id="explain">答案册附详细解析</label>
+ <button type="button" class="on" id="pdf">导出 PDF</button>
+ ${personal() ? "<small>行测真题仅供个人学习，请勿转发。</small>" : ""}
+ <small role="status" id="pdfStatus"></small></div>`;
+}
+function bindPDF(selection) {
+  const part = $("#part"),
+    button = $("#pdf"),
+    status = $("#pdfStatus");
+  if (part)
+    part.onchange = () => {
+      $("#withExplain").hidden = part.value === "questions";
+      button.textContent = part.value === "both" ? "导出双册 ZIP" : "导出 PDF";
+    };
+  button.onclick = async () => {
+    const ids = selection();
+    if (!ids) return;
+    const save = new URLSearchParams(location.search).get("desktop") === "1";
+    const id = bank.id;
+    const opts = {
+      ids,
+      layout: $("#layout").value,
+      part: part?.value || "questions",
+      explain: !$("#withExplain").hidden && $("#explain").checked,
+      save,
+    };
+    button.disabled = true;
+    status.textContent = `正在排版 ${ids.length} 题…`;
+    try {
+      await pending;
+      const r = await fetch("/pdf/" + id, {
+        method: "POST",
+        headers: { "X-Quiz": "1" },
+        body: JSON.stringify(opts),
+      });
+      if (!r.ok) throw Error(await r.text());
+      if (save) status.textContent = "已保存至 " + (await r.text());
+      else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(await r.blob());
+        a.download = `晴题-${id}-${ids.length}题-${{ questions: "题目.pdf", answers: "答案.pdf", both: "双册.zip" }[opts.part]}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        status.textContent = `已导出 ${ids.length} 题`;
+      }
+    } catch (e) {
+      status.textContent = "导出失败 · " + e.message;
+    } finally {
+      if (status.isConnected) status.scrollIntoView({ block: "nearest" });
+      button.disabled = !!$("#count") && +$("#count").max === 0;
+    }
+  };
+}
 function setup(
   mode,
   section = "",
@@ -295,20 +391,18 @@ function setup(
   range = [800, 4000],
   ascending = false,
 ) {
-  const papers = [
-    ...new Set(
-      items()
-        .map((q) => q.paper)
-        .filter(Boolean),
-    ),
-  ];
+  let draft;
+  function preview() {
+    if (!$("#count").reportValidity() || !+$("#count").value) return;
+    return (draft ??= choose(mode));
+  }
   popup(
-    modes[mode][0],
+    mode === "exam" && !solo ? "按难度组卷" : modes[mode][0],
     `<div class="stack">${select("section", "章节", options(sections()), section)}
- ${papers.length ? select("paper", "试卷", options(papers), "") : ""}
+ ${papers.size ? select("paper", "试卷", [["", "全部试卷"], ...Array.from(papers, ([p, n]) => [p, `${p} · ${n} 题`])], "") : ""}
  <div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
  <div class="fields">${scoreInput("min", "最低难度分", range[0])}${scoreInput("max", "最高难度分", range[1])}</div>
- ${select(
+ <div class="${mode === "exam" ? "fields" : ""}">${select(
    "scope",
    "出题范围",
    [
@@ -318,7 +412,20 @@ function setup(
      ["fav", "收藏"],
    ],
    source,
- )}
+ )}${
+   mode === "exam"
+     ? select(
+         "order",
+         "出题顺序",
+         [
+           ["random", "随机抽题"],
+           ["original", "原始顺序"],
+           ["asc", "难度从低到高"],
+         ],
+         "random",
+       )
+     : ""
+ }</div>
  <div class="fields"><label>题量<input id="count" type="number" min="1" value="10" required></label>${mode === "exam" ? '<label>时间（分钟）<input id="minutes" type="number" min="1" max="300" value="15" required></label>' : ""}</div>
  ${
    mode === "book" || mode === "study"
@@ -333,11 +440,26 @@ function setup(
        )
      : ""
  }
- <small id="matched"></small>${current() ? '<small class="wrong">开始新练习将替换未完成的练习。</small>' : ""}</div>${btn("start:" + mode, mode === "exam" ? "开始考试" : "开始作答", "primary")}`,
+ <div class="split"><small id="matched"></small>${btn("useAll", "全部选取", "flat compact")}</div>${current() ? '<small class="wrong">开始新练习将替换未完成的练习。</small>' : ""}</div>${solo ? "" : pdfControls()}${btn("start:" + mode, mode === "exam" ? "开始考试" : "开始作答", "primary")}`,
   );
   let wanted = 10;
-  $("#count").oninput = () => (wanted = Number($("#count").value) || 10);
+  $("#count").oninput = () => {
+    draft = null;
+    wanted = Number($("#count").value) || 10;
+  };
+  modal.querySelector('[data-action="useAll"]').onclick = () => {
+    wanted = +$("#count").max;
+    adjust();
+  };
+  modal.querySelector(".primary").onclick = () => {
+    const ids = preview();
+    if (ids && (!$("#minutes") || $("#minutes").reportValidity()))
+      start(mode, ids);
+  };
+  if (!solo) bindPDF(preview);
   function adjust() {
+    draft = null;
+    if (!solo) $("#pdfStatus").textContent = "";
     const lo = $("#min"),
       hi = $("#max"),
       bad = !lo.validity.valid || !hi.validity.valid;
@@ -346,10 +468,12 @@ function setup(
       ? "请输入 800–4000 的整数"
       : +lo.value > +hi.value
         ? "最低分不能高于最高分"
-        : `匹配 ${n} 题 · ${personal() ? "初始分为估算值，可逐题校准" : "难度分范围 800–4000"}`;
+        : `匹配 ${n} 题 · ${personal() ? (state.byPaper ? "按原卷计数，含重复" : "已按题号去重") : "难度分范围 800–4000"}`;
     $("#count").max = n;
     $("#count").value = Math.min(wanted, n);
     modal.querySelector(".primary").disabled = !n;
+    if (!solo) $("#pdf").disabled = !n;
+    modal.querySelector('[data-action="useAll"]').disabled = !n;
     for (const el of modal.querySelectorAll("[data-low]"))
       el.classList.toggle(
         "on",
@@ -363,7 +487,7 @@ function setup(
       adjust();
     };
   modal
-    .querySelectorAll("select,#min,#max")
+    .querySelectorAll("#section,#paper,#scope,#order,#min,#max")
     .forEach((el) => (el.oninput = adjust));
   adjust();
 }
@@ -373,32 +497,32 @@ function candidates() {
     p = $("#paper")?.value,
     s = $("#section").value,
     scope = $("#scope").value;
-  return unique(
-    items().filter(
-      (q) =>
-        (!p || q.paper === p) &&
-        (!s || q.section === s) &&
-        level(q) >= lo &&
-        level(q) <= hi &&
-        (scope === "all" ||
-          (scope === "new" ? !progress(q).n : progress(q)[scope])),
-    ),
+  const matches = items().filter(
+    (q) =>
+      (!p || q.paper === p) &&
+      (!s || q.section === s) &&
+      level(q) >= lo &&
+      level(q) <= hi &&
+      (scope === "all" ||
+        (scope === "new" ? !progress(q).n : progress(q)[scope])),
   );
+  return state.byPaper ? matches : unique(matches);
 }
-function start(mode) {
-  if ([...modal.querySelectorAll("input")].some((e) => !e.reportValidity()))
-    return;
+function choose(mode) {
   let qs = candidates();
   if ($("#order")?.value === "asc") qs.sort((a, b) => level(a) - level(b));
-  if (mode === "random" || mode === "exam")
+  if (mode === "random" || $("#order")?.value === "random")
     for (let i = qs.length - 1; i > 0; i--) {
       let j = Math.floor(Math.random() * (i + 1));
       [qs[i], qs[j]] = [qs[j], qs[i]];
     }
+  return qs.slice(0, +$("#count").value).map((q) => positions.get(q));
+}
+function start(mode, ids) {
   const minutes = +($("#minutes")?.value || 0);
   modal.close();
   state.run = {
-    ids: qs.slice(0, +$("#count").value).map((q) => positions.get(q)),
+    ids,
     mode,
     pos: 0,
     picks: {},
@@ -452,7 +576,7 @@ function report() {
         ])
   }
  <div class="row wrap">${r.ids.map((i, k) => btn("jump:" + k, k + 1, "compact " + (r.mode === "study" ? "" : r.picks[k] === items()[i].answer ? "right" : "wrong"))).join("")}</div>
- <small>点击题号查看解析</small>${btn("home", "返回首页", "primary")}</section>`;
+ <small>点击题号查看解析</small>${solo ? "" : btn("currentPDF", "导出本卷 PDF")}${btn("home", "返回首页", "primary")}</section>`;
 }
 
 function question() {
@@ -516,6 +640,7 @@ function library() {
   const list = subset(view);
   main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view]} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
  ${view === "banks" && !solo ? switcher() : ""}
+ ${distinct.length !== items().length ? `<small>${bankSize()}</small>${counter()}` : ""}
  ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
  <div class="searchbar"><input type="search" id="query" value="${esc(query)}" placeholder="搜索题干、题号或章节">${select(
    "sort",
@@ -531,7 +656,7 @@ function library() {
 }
 function results() {
   const qs = subset(view).filter((q) =>
-    (q.stem + q.section + q.id + q.topic).includes(query),
+    (q.stem + q.section + q.id + q.topic + (q.paper || "")).includes(query),
   );
   const order = $("#sort").value;
   if (order !== "orig")
@@ -542,7 +667,7 @@ function results() {
       .map((q) =>
         btn(
           "detail:" + positions.get(q),
-          `<span class="ellipsis">${esc(q.stem)}</span>${scoreTag(q)}`,
+          `<span class="ellipsis">${state.byPaper && q.paper ? `<small>${esc(q.paper)}</small><br>` : ""}${esc(q.stem)}</span>${scoreTag(q)}`,
         ),
       )
       .join("") || "<small>暂无题目</small>";
@@ -589,7 +714,7 @@ async function act(action) {
   if (a === "about")
     return popup(
       "来源与许可",
-      `<div class="text">${esc(bank.source)}\n\n${esc(bank.license)}</div>`,
+      `<div class="text">${esc(bank.source)}\n\n${esc(bank.license)}</div>${solo ? "" : btn("fontLicense", "PDF 字体许可 · Noto Serif SC", "flat compact")}`,
     );
   if (a === "export") {
     await pending;
@@ -597,6 +722,10 @@ async function act(action) {
       "导出 · " + esc(bank.title),
       `<p>仅包含当前题库及修订难度，发布前请确认题目可分发。</p><div class="stack"><a class="btn" download href="/export/${bank.id}/bilibili">B 站 Toy · 网页 ZIP</a><a class="btn" download href="/export/${bank.id}/douyin">抖音小站 · Canvas 源码 ZIP</a><small>抖音源码需用仓库 scripts/pack.py 调用官方 CLI 转换后投稿。</small></div>`,
     );
+  }
+  if (a === "fontLicense" && !solo) {
+    const license = await (await fetch("/font-license")).text();
+    return popup("Noto Serif SC", `<div class="text">${esc(license)}</div>`);
   }
   if (a === "profile" && !solo)
     return popup(
@@ -622,7 +751,22 @@ async function act(action) {
     return setup("book", "", view === "banks" ? "all" : view);
   if (a === "section")
     return setup("book", sections()[x], "all", [800, 4000], true);
-  if (a === "start") return start(x);
+
+  if (a === "currentPDF" && !solo) {
+    popup(
+      `导出本卷 · ${r.ids.length} 题`,
+      pdfControls(r.mode === "exam" && !r.finished),
+    );
+    bindPDF(() => r.ids);
+    return;
+  }
+  if (a === "countMode") {
+    state.byPaper = x === "paper";
+    all = state.byPaper ? items() : distinct;
+    page = 0;
+    save();
+    return render();
+  }
   if (a === "resume") return render("run");
   if (a === "report") return render("report");
   if (a === "historyItem") {
@@ -676,7 +820,7 @@ async function act(action) {
   if (a === "card")
     return popup(
       "答题卡",
-      `<div class="row wrap">${r.ids.map((_, i) => btn("jump:" + i, i + 1, "compact " + (i === r.pos ? "primary" : r.picks[i] ? "on" : ""))).join("")}</div>`,
+      `${solo ? "" : btn("currentPDF", "导出本卷 PDF", "compact")}<div class="row wrap">${r.ids.map((_, i) => btn("jump:" + i, i + 1, "compact " + (i === r.pos ? "primary" : r.picks[i] ? "on" : ""))).join("")}</div>`,
     );
   if (a === "submit")
     return popup(
@@ -696,7 +840,7 @@ async function act(action) {
   render("run");
 }
 document.addEventListener("click", (e) => {
-  if (e.target.tagName === "IMG" && !e.target.closest(".edit")) {
+  if (e.target.tagName === "IMG" && !e.target.closest(".edit,.brand")) {
     popup(
       "查看图片",
       `<img style="width:100%;background:white" src="${esc(e.target.src)}">`,
@@ -704,7 +848,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   const b = e.target.closest("[data-action]");
-  if (b) act(b.dataset.action).catch((e) => toast(e.message));
+  if (b && !b.onclick) act(b.dataset.action).catch((e) => toast(e.message));
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "sort") {

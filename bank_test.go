@@ -33,3 +33,18 @@ func TestReal(t *testing.T) {
 		t.Fatal("unexpected dataset version")
 	}
 }
+
+func TestDeclaredCount(t *testing.T) {
+	_, err := parsePaper(`模块: "数学"
+试卷: "练习"
+题数: "2"
+### 第 1 题　<sub>qid 1 · 代数</sub>
+x 大于 1。
+- （选项）[]
+**答案**：A
+**官方解析**
+3 > 1`)
+	if err == nil || !strings.Contains(err.Error(), "实际解析 1 题") {
+		t.Fatal(err)
+	}
+}

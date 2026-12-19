@@ -17,7 +17,7 @@ func (s store) profileRoutes(mux *http.ServeMux) {
 			err := s.QueryRow("SELECT v FROM preference WHERE k=?", key).Scan(&data)
 			if errors.Is(err, sql.ErrNoRows) {
 				if key == "avatar" {
-					http.Redirect(w, r, "/sky.svg", http.StatusFound)
+					http.Redirect(w, r, "/logo.png", http.StatusFound)
 				}
 				return
 			}
