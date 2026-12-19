@@ -1674,3 +1674,30 @@ body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inse
 @media (max-width: 360px), (min-width: 761px) and (max-width: 900px) {
   .run-tools svg { display: none; }
 }
+
+.bankpick .shelf-open {
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 9px;
+}
+.shelf-card {
+  display: grid;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  gap: 7px;
+  padding: 15px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.shelf-card .split {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.shelf-card b {
+  font-size: 18px;
+}
+.shelf-card .bar {
+  display: block;
+}

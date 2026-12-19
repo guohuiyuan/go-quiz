@@ -117,6 +117,7 @@ func (s store) router(host string) http.Handler {
 	})
 	dir, _ := fs.Sub(bundle, "web")
 	mux.Handle("GET /", http.FileServer(http.FS(dir)))
+	mux.HandleFunc("GET /shelf", s.shelf)
 	mux.HandleFunc("GET /banks", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := s.Query("SELECT id,title,n FROM banks ORDER BY id=(SELECT v FROM preference WHERE k='current') DESC,rowid")
 		if err != nil {

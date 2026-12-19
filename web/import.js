@@ -280,3 +280,34 @@ function packageDialog() {
     finally {button.disabled=false;}
   };
 }
+
+async function openShelf() {
+  popup("我的书架", `<div class="stack">
+    <input id="findBank" type="search" aria-label="搜索题库" placeholder="搜索题库、章节或 ID">
+    <div id="bankCards" class="stack" aria-live="polite">正在读取进度…</div>
+    ${btn("import", "导入题库", "on", "plus")}
+  </div>`);
+  const input = $("#findBank"), result = $("#bankCards");
+  input.focus();
+  await pending;
+  const cards = await request("/shelf");
+  function filter() {
+    const words = input.value.trim().toLowerCase().split(/\s+/);
+    const matches = cards.filter((card) => {
+      const text = [card.id, card.title, ...card.sections].join(" ").toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+    result.innerHTML = matches.map((card) => {
+      const count = card.count === card.unique ? "" : ` · ${card.count} 题次`;
+      const pct = Math.round(100 * card.practiced / card.unique);
+      return btn("chooseBank:" + card.id, `
+        <span class="split"><b>${esc(card.title)}</b><small>${card.id === bank.id ? "当前题库" : "打开 →"}</small></span>
+        <small>${esc(card.sections.slice(0, 4).join(" / "))}${card.sections.length > 4 ? " 等" : ""}</small>
+        <span class="split"><span>已练 ${card.practiced} / ${card.unique} 题${count}</span><span>${card.low}–${card.high} 分</span></span>
+        <span class="bar"><i style="width:${pct}%"></i></span>`,
+        "shelf-card" + (card.id === bank.id ? " on" : ""));
+    }).join("") || "<p>没有匹配的题库，请换个关键词。</p>";
+  }
+  input.oninput = filter;
+  filter();
+}

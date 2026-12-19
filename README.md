@@ -118,6 +118,12 @@ go build -tags server -o quiz-server .
 
 第二行只在本机 127.0.0.1 启动网页服务。第三行构建无需桌面依赖的版本，运行时加 `-serve`。使用 `-db 文件名` 可指定独立数据库。Windows 窗口版构建见 [工作流](.github/workflows/release.yml)。
 
+## 题库书架
+
+在[在线书架](https://guohuiyuan.github.io/go-quiz-banks/catalog/)按学科筛选，查看难度分布、章节、来源与许可。可在线练习、下载单本或复制仓库地址导入。网页进度保存在当前浏览器。制作新题库可[下载模板](https://guohuiyuan.github.io/go-quiz-banks/starter.zip)。
+
+桌面和本地 Web 版点「我的书架」，可按题库名、ID 或章节搜索已安装内容。每本显示去重练习进度与当前难度区间，包含手动修改的难度。仍可用下拉框快速切换。
+
 ## 自建离线版
 
 只把希望内置的题库放入 `banks/`，普通题库用 `<题库ID>.json`。需要行测时先运行 `python scripts/bank.py` 下载校验，已有文件可用 `python scripts/bank.py /path/to/errrc-xingce.zip`。然后选择一种构建方式。

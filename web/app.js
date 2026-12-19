@@ -334,7 +334,7 @@ function counter() {
   return `<div class="counter"><div class="row wrap">${btn("countMode:unique", "按题号去重", "compact " + (!state.byPaper ? "on" : ""))}${btn("countMode:paper", "按原卷计数", "compact " + (state.byPaper ? "on" : ""))}</div><small>同一题号的练习记录、收藏和难度共享</small></div>`;
 }
 function switcher() {
-  return select(
+  return btn("shelf", "我的书架 · " + banks.length + " 本", "compact on shelf-open", "book") + select(
     "switch",
     "",
     banks.map((b) => [
@@ -750,6 +750,12 @@ async function act(action) {
     try {
       localStorage.setItem("theme", document.documentElement.className);
     } catch {}
+    return;
+  }
+  if (a === "shelf" && !solo) return openShelf();
+  if (a === "chooseBank" && !solo) {
+    modal.close();
+    if (x !== bank.id) await load(x);
     return;
   }
   if (a === "import" && !solo) return openImport();
