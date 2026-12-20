@@ -4,7 +4,7 @@ const el = (id) => document.getElementById(id),
   tool = window.xhs?.miniTool;
 const key = "qingti-" + bank.id,
   qs = bank.questions;
-let pool = qs;
+let pool = qs, assessment;
 let i = 0,
   selected = "",
   revealed = false,
@@ -80,11 +80,25 @@ function show() {
       " · " +
       q.rating +
       " 分　" +
-      (q.answer.length > 1 ? "多选" : "单选"),
+      questionType(q),
   );
   if (q.material) tag("p", q.material);
   tag("h2", q.stem);
-  q.options.forEach((option, n) => {
+  if (!q.options?.length && !recite) {
+    inputValues(q, selected).forEach((v, k) => {
+      const field = tag(manual(q) ? "textarea" : "input", "");
+      field.placeholder = manual(q) ? "写下答案，提交后自评" : "第 " + (k + 1) + " 空";
+      field.value = v;
+      field.className = "written";
+      field.readOnly = revealed;
+      field.maxLength = manual(q) ? 6000 : 500;
+      field.oninput = () => {
+        selected = writtenValue(root.querySelectorAll(".written"));
+        root.querySelector(".primary").disabled = !selected;
+      };
+    });
+  }
+  (q.options || []).forEach((option, n) => {
     const l = "ABCDEFGH"[n],
       picked = !recite && selected.includes(l);
     const cls = revealed
@@ -112,18 +126,30 @@ function show() {
     b.disabled = revealed || recite;
   });
   if (revealed) {
+    const waiting = !recite && manual(q) && assessment == null;
+    const correct = manual(q) ? assessment : matchesAnswer(q, selected);
     tag(
       "strong",
-      (recite ? "" : selected === q.answer ? "答对了　" : "再想想　") +
-        "正确答案 " +
+      (recite || waiting ? "" : correct ? "答对了　" : "再想想　") +
+        (manual(q) ? "参考答案 " : "正确答案 ") +
         q.answer,
     );
     tag("p", q.explanation);
+    if (waiting) {
+      for (const ok of [true, false]) button(ok ? "自评正确" : "自评错误", () => {
+        assessment = ok;
+        done.add(q.id);
+        save();
+        board.hidden = true;
+        show();
+      });
+    }
     button(
       i === pool.length - 1 ? "从头再练" : "下一题",
       () => {
         i = (i + 1) % pool.length;
         selected = "";
+        assessment = undefined;
         submitted = false;
         revealed = false;
         show();
@@ -136,8 +162,7 @@ function show() {
       () => {
         if (!recite) {
           submitted = true;
-          done.add(q.id);
-          save();
+          if (!manual(q)) { done.add(q.id); save(); }
           board.hidden = true;
         }
         revealed = true;
@@ -163,6 +188,7 @@ function show() {
     () => {
       i = (i + 1) % pool.length;
       selected = "";
+      assessment = undefined;
       submitted = false;
       revealed = false;
       show();
@@ -252,6 +278,7 @@ async function init() {
       const name = el("paper").value;
       pool = name ? qs.filter((q) => q.paper === name) : qs;
       i = 0;
+      assessment = undefined;
       submitted = false;
       revealed = false;
       selected = "";

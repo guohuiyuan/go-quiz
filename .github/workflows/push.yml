@@ -33,6 +33,7 @@ jobs:
           go build -tags server -o /tmp/quiz .
           python3 tests/e2e.py /tmp/quiz
           python3 tests/practice.py /tmp/quiz
+          python3 tests/responses.py /tmp/quiz
   tidy:
     needs: [checks, lint]
     runs-on: ubuntu-latest

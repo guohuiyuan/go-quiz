@@ -29,22 +29,23 @@ var styles = map[string]sheetStyle{
 	"quick":    {595.28, 841.89, 56, 91, 53, 10.5, 7, "速刷"},
 }
 
-// The two booklets use one pagination plan. Never split inside a line or image.
+// Never split inside a line or image.
 type piece struct {
 	text    string
 	x, w, h float64
 	img     []byte
 }
 type row struct {
+	answer bool
 	parts  []piece
 	height float64
 }
 type block struct {
-	no                 int
-	section            string
-	continued          bool
-	question, solution []row
-	height             float64
+	no        int
+	section   string
+	continued bool
+	lines     []row
+	height    float64
 }
 type sheet struct {
 	blocks []block
@@ -54,16 +55,20 @@ type chapter struct {
 	title string
 	start int
 }
+type volume struct {
+	label string
+	pages []sheet
+	toc   []chapter
+}
 type workbook struct {
 	sheetStyle
-	title, origin string
-	personal      bool
-	lookup        func(string) ([]byte, error)
-	widths        map[rune]float64
-	pdf           *gopdf.GoPdf
-	pages         []sheet
-	toc           []chapter
-	err           error
+	title, origin      string
+	personal           bool
+	lookup             func(string) ([]byte, error)
+	widths             map[rune]float64
+	pdf                *gopdf.GoPdf
+	questions, answers volume
+	err                error
 }
 
 func (b *workbook) init() error {
@@ -105,9 +110,13 @@ func pdfPNG(data []byte, cfg image.Config) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+func (b *workbook) emptyLine() row {
+	return row{height: b.size * 1.55}
+}
+
 func (b *workbook) lines(s string, width float64) []row {
 	var rows []row
-	line := row{height: b.size * 1.55}
+	line := b.emptyLine()
 	x := 0.0
 	var text strings.Builder
 	begin := 0.0
@@ -122,7 +131,7 @@ func (b *workbook) lines(s string, width float64) []row {
 		if len(line.parts) > 0 {
 			rows = append(rows, line)
 		}
-		line = row{height: b.size * 1.55}
+		line = b.emptyLine()
 		x = 0
 	}
 	write := func(str string) {
@@ -151,7 +160,7 @@ func (b *workbook) lines(s string, width float64) []row {
 			x += w
 		}
 	}
-	if b.personal {
+	if b.lookup != nil && strings.Contains(s, "[img:") {
 		pos := 0
 		for _, loc := range imageToken.FindAllStringIndex(s, -1) {
 			write(s[pos:loc[0]])
@@ -243,32 +252,77 @@ func takeRows(rows []row, space float64) ([]row, []row, float64) {
 	}
 	return rows[:i], rows[i:], sum
 }
+
+// Each volume flows independently. A long solution never creates a blank
+// continuation in the question booklet, and writing space is never repeated.
+func (b *workbook) paginate(v *volume, no int, section string, newSection bool, lines []row) error {
+	available := b.height - b.top - b.bottom
+	continued := false
+	for len(lines) > 0 {
+		rows, rest, used := takeRows(lines, available-12)
+		if len(rows) == 0 {
+			return errors.New("题目图片过大，无法排版")
+		}
+		h := used + 12
+		n := len(v.pages)
+		if n == 0 || continued || len(v.pages[n-1].blocks) >= b.slots || v.pages[n-1].used+h > available {
+			v.pages = append(v.pages, sheet{})
+		}
+		if !continued && newSection {
+			v.toc = append(v.toc, chapter{fmt.Sprintf("第 %02d 题起　%s", no, section), len(v.pages)})
+		}
+		pg := &v.pages[len(v.pages)-1]
+		pg.blocks = append(pg.blocks, block{no, section, continued, rows, h})
+		pg.used += h
+		lines = rest
+		continued = true
+	}
+	return nil
+}
+
 func (b *workbook) plan(qs []Question, explain bool) error {
 	if err := b.init(); err != nil {
 		return err
 	}
 	b.widths = make(map[rune]float64)
-	available := b.height - b.top - b.bottom
+	b.questions = volume{label: "题目"}
+	b.answers = volume{label: "答案"}
 	width := b.width - 2*b.left - 34
-	var page sheet
-	next := func() {
-		if len(page.blocks) > 0 {
-			b.pages = append(b.pages, page)
-			page = sheet{}
-		}
-	}
 	for i, q := range qs {
 		body := b.lines(q.Material, width)
 		if len(body) > 0 {
 			body[len(body)-1].height += 4
 		}
 		body = append(body, b.lines(q.Stem, width)...)
-		body = append(body, b.options(q, width)...)
-		answer := "【" + q.Answer + "】"
-		for _, c := range q.Answer {
-			answer += "  " + q.Options[c-'A']
+		answer := "参考答案  " + q.Answer
+		if len(q.Options) > 0 {
+			body = append(body, b.options(q, width)...)
+			answer = "参考答案  【" + q.Answer + "】"
+			for _, c := range q.Answer {
+				answer += "  " + q.Options[c-'A']
+			}
 		}
-		sol := b.lines(answer, width)
+		sol := append([]row(nil), body...)
+		if len(sol) > 0 {
+			sol[len(sol)-1].height += 5
+		}
+		if len(q.Options) == 0 {
+			lines := 5
+			if q.Type == "fill" {
+				lines = max(1, len(q.Blanks))
+			}
+			if q.Type == "essay" || q.Type == "drawing" {
+				lines = 10
+			}
+			for j := 0; j < lines; j++ {
+				body = append(body, b.emptyLine())
+			}
+		}
+		answerRows := b.lines(answer, width)
+		for i := range answerRows {
+			answerRows[i].answer = true
+		}
+		sol = append(sol, answerRows...)
 		if explain && q.Explanation != "" {
 			sol = append(sol, b.lines(q.Explanation, width)...)
 		}
@@ -276,34 +330,25 @@ func (b *workbook) plan(qs []Question, explain bool) error {
 		if q.Paper != "" {
 			source += "  ·  " + q.Paper
 		}
+		var names []string
+		for _, tag := range q.knowledgeTags() {
+			names = append(names, tag.Name)
+		}
+		if len(names) > 0 {
+			sol = append(sol, b.lines("知识点  "+strings.Join(names, "、"), width)...)
+		}
 		sol = append(sol, b.lines(source+"  ·  "+q.ID, width)...)
 		if b.err != nil {
 			return b.err
 		}
-		continued := false
-		for len(body)+len(sol) > 0 {
-			front, moreQ, hq := takeRows(body, available-12)
-			back, moreA, ha := takeRows(sol, available-12)
-			if len(front)+len(back) == 0 {
-				return errors.New("题目图片过大，无法排版")
-			}
-			h := max(hq, ha) + 12
-			if page.used+h > available || len(page.blocks) >= b.slots {
-				next()
-			}
-			if !continued && (i == 0 || q.Section != qs[i-1].Section) {
-				b.toc = append(b.toc, chapter{fmt.Sprintf("第 %02d 题起　%s", i+1, q.Section), len(b.pages) + 1})
-			}
-			page.blocks = append(page.blocks, block{i + 1, q.Section, continued, front, back, h})
-			page.used += h
-			body, sol = moreQ, moreA
-			continued = true
-			if len(body)+len(sol) > 0 {
-				next()
-			}
+		newSection := i == 0 || q.Section != qs[i-1].Section
+		if err := b.paginate(&b.questions, i+1, q.Section, newSection, body); err != nil {
+			return err
+		}
+		if err := b.paginate(&b.answers, i+1, q.Section, newSection, sol); err != nil {
+			return err
 		}
 	}
-	next()
 	return nil
 }
 
@@ -365,7 +410,7 @@ func (b *workbook) header(label string) {
 	}
 	p.SetTextColor(31, 36, 41)
 }
-func (b *workbook) draw(index int, pg sheet, answers bool, peer string) {
+func (b *workbook) draw(index int, pg sheet, label, peer string) {
 	p := b.pdf
 	y := b.top - 17
 	if b.slots == 1 {
@@ -386,7 +431,9 @@ func (b *workbook) draw(index int, pg sheet, answers bool, peer string) {
 	p.SetAnchor(strconv.Itoa(index))
 	b.text(b.left, y, 11.5, short(caption, 24))
 	p.SetTextColor(100, 105, 108)
-	b.right(y, 9, fmt.Sprintf("%s见配套册第 %d 页", peer, index))
+	if peer != "" {
+		b.right(y, 9, "点击题号查看"+peer)
+	}
 	footer := fmt.Sprintf("第 %d 页", index)
 	if b.slots == 1 {
 		footer = short(caption, 18) + "    /    " + strconv.Itoa(index)
@@ -411,18 +458,18 @@ func (b *workbook) draw(index int, pg sheet, answers bool, peer string) {
 		if a.continued {
 			no += "续"
 		}
+		if peer != "" {
+			p.SetTextColor(0, 97, 94)
+			if !a.continued {
+				p.SetY(y)
+				p.SetAnchor(label + strconv.Itoa(a.no))
+			}
+			p.AddInternalLink(peer+strconv.Itoa(a.no), b.left, y, 32, b.size*1.6)
+		}
 		b.text(b.left, y+b.size, b.size, no)
-		lines := a.question
-		if answers {
-			lines = a.solution
-		}
 		pos := y
-		if len(lines) == 0 {
-			p.SetTextColor(112, 116, 120)
-			b.text(b.left+34, pos+b.size, b.size, "见本题前页，以下留作演算。")
-		}
-		for j, line := range lines {
-			if answers && j == 0 && !a.continued {
+		for _, line := range a.lines {
+			if line.answer {
 				p.SetTextColor(0, 97, 94)
 			} else {
 				p.SetTextColor(31, 36, 41)
@@ -447,26 +494,39 @@ func (b *workbook) draw(index int, pg sheet, answers bool, peer string) {
 		y += a.height + extra
 	}
 }
-func (b *workbook) render(answers bool) ([]byte, error) {
+func (b *workbook) render(volumes ...*volume) ([]byte, error) {
 	if err := b.init(); err != nil {
 		return nil, err
 	}
-	label, peer := "题目", "答案"
-	if answers {
-		label, peer = peer, label
+	offset := 0
+	for i, v := range volumes {
+		peer := ""
+		if len(volumes) == 2 {
+			peer = volumes[1-i].label
+		}
+		count := int((b.height - b.bottom - 135) / 23)
+		offset += (len(v.toc) + count - 1) / count
+		if err := b.drawVolume(v, offset, count, peer); err != nil {
+			return nil, err
+		}
+		offset += len(v.pages)
 	}
+	return b.pdf.GetBytesPdfReturnErr()
+}
+
+func (b *workbook) drawVolume(v *volume, offset, count int, peer string) error {
+	label := v.label
 	p := b.pdf
-	count := int((b.height - b.bottom - 135) / 23)
-	for i, c := range b.toc {
+	for i, c := range v.toc {
 		if i%count == 0 {
 			b.header(label)
-			title := "目　录"
+			title := label + "目录"
 			if i > 0 {
 				title += "（续）"
 			}
-			b.text(b.width/2-22, 95, 14, title)
+			b.text(b.width/2-28, 95, 14, title)
 			if i == 0 {
-				p.AddOutline("目录")
+				p.AddOutline(label + "目录")
 			}
 			if b.personal {
 				b.text(b.left, b.height-30, 8, "题源 ERRRC/xingcezhenti · 仅供个人非商业学习，禁止二次分发。")
@@ -476,27 +536,27 @@ func (b *workbook) render(answers bool) ([]byte, error) {
 		t := short(c.title, 28)
 		b.text(b.left, y, 11, t)
 		if b.err != nil {
-			return nil, b.err
+			return b.err
 		}
 		w, err := p.MeasureTextWidth(t)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		p.SetLineType("dotted")
 		p.Line(b.left+w+6, y-2, b.width-b.left-32, y-2)
 		p.SetLineType("solid")
-		b.right(y, 11, strconv.Itoa(c.start))
-		p.AddInternalLink(strconv.Itoa(c.start), b.left, y-13, b.width-2*b.left, 19)
+		b.right(y, 11, strconv.Itoa(offset+c.start))
+		p.AddInternalLink(strconv.Itoa(offset+c.start), b.left, y-13, b.width-2*b.left, 19)
 	}
-	for i, page := range b.pages {
+	for i, page := range v.pages {
 		b.header(label)
-		b.draw(i+1, page, answers, peer)
-		if i == 0 || b.pages[i-1].blocks[0].section != page.blocks[0].section {
-			p.AddOutline(fmt.Sprintf("%02d  %s", page.blocks[0].no, short(page.blocks[0].section, 20)))
+		b.draw(offset+i+1, page, label, peer)
+		if i == 0 || v.pages[i-1].blocks[0].section != page.blocks[0].section {
+			p.AddOutline(fmt.Sprintf("%s · %02d  %s", label, page.blocks[0].no, short(page.blocks[0].section, 20)))
 		}
 		if b.err != nil {
-			return nil, b.err
+			return b.err
 		}
 	}
-	return p.GetBytesPdfReturnErr()
+	return b.err
 }

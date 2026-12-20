@@ -35,7 +35,8 @@ func TestAPI(t *testing.T) {
 	call("POST", "/remote/commit", "{}", false, 403)
 	call("POST", "/pdf/fixture", "{}", false, 403)
 	call("POST", "/pdf/fixture", "{}", true, 400)
-	rawPDF := call("POST", "/pdf/fixture", `{"ids":[2,0],"layout":"portrait","part":"questions"}`, true, 200)
+	call("POST", "/pdf/fixture", `{"ids":[2,0],"layout":"portrait","part":"questions"}`, true, 400)
+	rawPDF := call("POST", "/pdf/fixture", `{"ids":[2,0],"layout":"portrait"}`, true, 200)
 	if !strings.HasPrefix(rawPDF, "%PDF-") {
 		t.Fatal("expected PDF")
 	}

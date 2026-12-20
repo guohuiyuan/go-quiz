@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"io/fs"
+	"path"
 	"reflect"
 	"regexp"
 	"sort"
@@ -17,6 +18,23 @@ import (
 
 var xingcePicture = regexp.MustCompile(`^(题目图|公式图)/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(png|jpg|jpeg)$`)
 
+var customPicture = regexp.MustCompile(`^images/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(png|jpg|jpeg)$`)
+
+// Keep upstream keys unchanged so existing installations need no migration.
+func assetKey(id, name string) string {
+	if id == personal {
+		return name
+	}
+	return id + "/" + name
+}
+
+func archiveName(id, name string) string {
+	if id == personal {
+		return "img/" + name
+	}
+	return name
+}
+
 // Visit only the images referenced by the bank, never unrelated files or user data.
 func pictureNames(b Bank) ([]string, error) {
 	seen := make(map[string]bool)
@@ -24,9 +42,13 @@ func pictureNames(b Bank) ([]string, error) {
 	for _, q := range b.Questions {
 		fields := []string{q.Material, q.Stem, q.Explanation}
 		for _, text := range append(fields, q.Options...) {
-			for _, token := range imageToken.FindAllString(text, -1) {
+			tokens := imageToken.FindAllString(text, -1)
+			if len(tokens) != strings.Count(text, "[img:") {
+				return nil, fmt.Errorf("题 %s 图片标记不完整", q.ID)
+			}
+			for _, token := range tokens {
 				name := token[5 : len(token)-1]
-				if !xingcePicture.MatchString(name) {
+				if (b.ID == personal && !xingcePicture.MatchString(name)) || (b.ID != personal && !customPicture.MatchString(name)) {
 					return nil, fmt.Errorf("无效图片引用 %q", name)
 				}
 				if !seen[name] {
@@ -40,7 +62,7 @@ func pictureNames(b Bank) ([]string, error) {
 	return names, nil
 }
 
-func readConverted(dir fs.FS) (Bank, Assets, error) {
+func readConverted(dir *zip.Reader) (Bank, Assets, error) {
 	var b Bank
 	raw, err := fs.ReadFile(dir, "bank.json")
 	if err != nil {
@@ -50,8 +72,14 @@ func readConverted(dir fs.FS) (Bank, Assets, error) {
 		return b, nil, err
 	}
 	license, err := fs.ReadFile(dir, "LICENSE")
-	if err != nil || b.ID != personal || b.Source != xingceSource || !strings.Contains(b.License, "ERRRC") || b.License != string(license) {
+	if err != nil || b.License != string(license) {
+		return b, nil, errors.New("题库 LICENSE 与许可声明不一致")
+	}
+	if b.ID == personal && (b.Source != xingceSource || !strings.Contains(b.License, "ERRRC")) {
 		return b, nil, errors.New("行测题库的来源或许可不完整")
+	}
+	if b.ID != personal && strings.Contains(strings.ToLower(b.Source), "errrc") {
+		return b, nil, errors.New("请使用行测专包")
 	}
 	if err = b.validate(); err != nil {
 		return b, nil, err
@@ -60,14 +88,43 @@ func readConverted(dir fs.FS) (Bank, Assets, error) {
 	if err != nil {
 		return b, nil, err
 	}
+	if b.ID != personal && len(names) == 0 {
+		return b, nil, errors.New("图文 ZIP 未引用图片，请使用纯文字 JSON")
+	}
+	expected := map[string]bool{"bank.json": true, "LICENSE": true}
+	for _, name := range names {
+		expected[archiveName(b.ID, name)] = true
+	}
+	for _, entry := range dir.File {
+		if !expected[entry.Name] || !entry.Mode().IsRegular() {
+			return b, nil, fmt.Errorf("多余、重复或无效的文件 %q", entry.Name)
+		}
+		delete(expected, entry.Name)
+	}
+	if len(expected) != 0 {
+		return b, nil, errors.New("图文题库缺少配图")
+	}
 	assets := Assets{}
 	for _, name := range names {
-		data, err := fs.ReadFile(dir, "img/"+name)
+		data, err := fs.ReadFile(dir, archiveName(b.ID, name))
 		if err != nil {
 			return b, nil, err
 		}
-		if _, _, err = image.DecodeConfig(bytes.NewReader(data)); err != nil {
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
 			return b, nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if b.ID != personal {
+			ext := strings.TrimPrefix(path.Ext(name), ".")
+			if ext == "jpg" {
+				ext = "jpeg"
+			}
+			if format != ext || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 16_000_000 {
+				return b, nil, fmt.Errorf("图片格式不符或像素过多 %s", name)
+			}
+			if _, _, err := image.Decode(bytes.NewReader(data)); err != nil {
+				return b, nil, fmt.Errorf("配图 %s: %w", name, err)
+			}
 		}
 		assets[name] = data
 	}
@@ -130,11 +187,14 @@ func (p *appBank) compact() {
 const miniFileBudget = 96
 const miniImageFiles = miniFileBudget - 5 // bank, HTML, practice, CSS, logo
 
-func (s store) writeXingce(z *zip.Writer, p *appBank, target string) error {
+func (s store) writePictures(z *zip.Writer, p *appBank, target string) error {
 	archive := target == "bank"
 	names, err := pictureNames(p.Bank)
 	if err != nil {
 		return err
+	}
+	if len(names) == 0 && p.ID != personal {
+		return nil
 	}
 	// Store large images separately for lazy loading. Inline the remaining
 	// images once per name, preserving their original bytes and MIME type.
@@ -143,7 +203,7 @@ func (s store) writeXingce(z *zip.Writer, p *appBank, target string) error {
 		sizes := make(map[string]int, len(names))
 		for _, name := range names {
 			var size int
-			if err = s.QueryRow("SELECT length(body) FROM assets WHERE name=?", name).Scan(&size); err != nil {
+			if err = s.QueryRow("SELECT length(body) FROM assets WHERE name=?", assetKey(p.ID, name)).Scan(&size); err != nil {
 				return fmt.Errorf("配图 %s: %w", name, err)
 			}
 			sizes[name] = size
@@ -153,10 +213,10 @@ func (s store) writeXingce(z *zip.Writer, p *appBank, target string) error {
 	p.Pictures = map[string]pictureInfo{}
 	for i, name := range names {
 		var data []byte
-		if err = s.QueryRow("SELECT body FROM assets WHERE name=?", name).Scan(&data); err != nil {
+		if err = s.QueryRow("SELECT body FROM assets WHERE name=?", assetKey(p.ID, name)).Scan(&data); err != nil {
 			return fmt.Errorf("配图 %s: %w", name, err)
 		}
-		filename := "img/" + name
+		filename := archiveName(p.ID, name)
 		if !archive {
 			cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 			if err != nil {

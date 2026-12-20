@@ -47,8 +47,11 @@ function changeStyle(i) {
   }
   if (i === style) return;
   style = i;
-  checked = style === 0 && !!answers[pos];
+  checked = style === 0 && answers[pos] !== undefined;
   scroll = 0;
+}
+function canvasCorrect(q, k) {
+  return q.options?.length ? q.answer === answers[k] : answers[k] === true;
 }
 function advance() {
   checked = false;
@@ -57,7 +60,7 @@ function advance() {
   images.clear();
   pos++;
   if (pos === pool.length) {
-    right = pool.filter((q, k) => q.answer === answers[k]).length;
+    right = pool.filter(canvasCorrect).length;
     finish = true;
     return;
   }
@@ -320,7 +323,7 @@ function draw() {
         style === i,
       ),
     );
-  if (packaged.pictures)
+  if (packaged.id === "errrc-xingce")
     text(
       "题源  ERRRC/xingcezhenti   ·   仅供个人学习",
       14,
@@ -350,7 +353,8 @@ function draw() {
     text(
       style === 2
         ? "已浏览 " + pool.length + " 题"
-        : "答对 " + right + " / " + pool.length + " 题",
+        : "答对 " + right + " / " + pool.length + " 题" +
+          (answers.includes("paper") ? " · 待自评 " + answers.filter(a => a === "paper").length : ""),
       15,
       y,
       green,
@@ -398,7 +402,7 @@ function draw() {
         q.rating +
         " 分" +
         "   " +
-        (q.answer.length > 1 ? "多选" : "单选") +
+        questionType(q) +
         " · " +
         (checked ? q.section.slice(0, 5) : "随机练习"),
       15,
@@ -414,7 +418,12 @@ function draw() {
     y += 20;
     if (q.material) y = para(q.material, 15, y, 330, largeText ? 19 : 15, gray) + 10;
     y = para(q.stem, 15, y, 330, largeText ? 22 : 18, ink) + 12;
-    q.options.forEach((o, i) => {
+    const paper = !q.options?.length;
+    if (paper && !checked && style !== 2) {
+      y = para("请在纸上作答，" + (style === 1 ? "交卷后查看解析并自评。" : "完成后对照参考答案自评。"), 15, y, 330, 16, gray) + 10;
+      picked = "paper";
+    }
+    (q.options || []).forEach((o, i) => {
       const letter = "ABCDEFGH"[i],
         active = style !== 2 && picked.includes(letter),
         correct = checked && q.answer.includes(letter);
@@ -447,7 +456,20 @@ function draw() {
       });
       y += h + 10;
     });
-    if (checked) {
+    const awaiting = checked && paper && style !== 2 && answers[pos] === "paper";
+    if (checked && paper) {
+      y = para("参考答案  " + q.answer, 15, y, 330, 17, ink) + 10;
+      y = para(q.explanation, 15, y, 330, largeText ? 19 : 15, gray) + 10;
+      if (awaiting) {
+        [true, false].forEach((ok, k) => button(14 + 170*k, y, 162, 48, ok ? "自评正确" : "自评错误", () => {
+          answers[pos] = ok;
+          right = pool.filter(canvasCorrect).length;
+        }));
+        y += 60;
+      } else if (style !== 2) {
+        y = para(answers[pos] ? "自评正确" : "自评错误", 15, y, 330, 16, ink) + 10;
+      }
+    } else if (checked) {
       text(
         (style === 2 ? "" : picked === q.answer ? "回答正确" : "再接再厉") +
           "    正确答案 " +
@@ -461,7 +483,7 @@ function draw() {
       y += 37;
       y = para(q.explanation, 15, y, 330, largeText ? 19 : 15, gray) + 10;
     }
-    button(
+    if (!awaiting) button(
       14,
       y,
       332,
@@ -480,7 +502,7 @@ function draw() {
               ? pos === pool.length - 1
                 ? "交卷"
                 : "下一题"
-              : "确认答案",
+              : paper ? "已作答，查看参考答案" : "确认答案",
       () => {
         if (checked) return advance();
         if (style === 2) {
@@ -493,7 +515,7 @@ function draw() {
           advance();
         } else {
           checked = true;
-          right = pool.filter((item, k) => item.answer === answers[k]).length;
+          right = pool.filter(canvasCorrect).length;
         }
       },
       !!picked || style === 2,

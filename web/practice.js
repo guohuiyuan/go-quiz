@@ -71,12 +71,118 @@ function accuracyOf(qs) {
   }
   return n ? Math.round((100 * ok) / n) + "%" : "";
 }
+const heatWeeks = 14;
+const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
+function dayCount(key) {
+  const n = state.days[key];
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+function heatLevel(n) {
+  return n >= 20 ? 4 : n >= 10 ? 3 : n >= 5 ? 2 : n > 0 ? 1 : 0;
+}
+// Calendar arithmetic uses local noon, including weeks spanning a clock change.
+function practiceHeatmap(today = new Date()) {
+  const mondayIndex = (today.getDay() + 6) % 7;
+  const last = (heatWeeks - 1) * 7 + mondayIndex;
+  const months = [], days = [];
+  for (let i = 0; i <= last; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i - last, 12);
+    const key = dateKey(d), n = dayCount(key), currentDay = i === last;
+    if (d.getDate() === 1) {
+      const col = Math.floor(i / 7) + 1;
+      months.push(`<span style="grid-column:${col}">${d.getMonth()+1}月</span>`);
+    }
+    const label = `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日，${n} 题`;
+    days.push(`<button class="heat-day" data-date="${key}" data-heat="${heatLevel(n)}"
+      aria-label="${label}" tabindex="${currentDay ? 0 : -1}" ${currentDay ? 'aria-current="date"' : ""}></button>`);
+  }
+  return `<section class="activity" aria-label="本题库最近 ${heatWeeks} 周做题量">
+    <div class="split"><b>刷题日历</b>${btn("month", "查看月历", "flat compact", "arrow")}</div>
+    <div class="heat-chart" style="--weeks:${heatWeeks}">
+      <div class="heat-months" aria-hidden="true">${months.join("")}</div>
+      <div class="heat-axis" aria-hidden="true">${weekdays.map((s,i)=>`<span>${i%2 ? "" : s}</span>`).join("")}</div>
+      <div class="heat-grid">${days.join("")}</div>
+    </div>
+    <div class="split heat-foot">
+      <output id="heatReadout"></output>
+      <span class="heat-legend" title="0、1–4、5–9、10–19、20 题及以上">少${[0,1,2,3,4].map(i=>`<i data-heat="${i}"></i>`).join("")}多</span>
+    </div>
+  </section>`;
+}
+function bindCalendar() {
+  const grid = $(".heat-grid");
+  const days = [...grid.children];
+  let pinned = days.at(-1);
+  function show(day) {
+    const key = day.dataset.date;
+    $("#heatReadout").textContent = key.slice(5).replace("-", "/") + " · " + dayCount(key) + " 题";
+    grid.querySelector(".inspected")?.classList.remove("inspected");
+    day.classList.add("inspected");
+  }
+  show(pinned);
+  grid.onpointerover = ({target}) => { if (target.dataset.date) show(target); };
+  grid.onpointerleave = () => show(pinned);
+  function selectDay({target}) {
+    if (!target.dataset.date) return;
+    pinned.tabIndex = -1;
+    pinned = target;
+    pinned.tabIndex = 0;
+    show(pinned);
+  }
+  grid.addEventListener("focusin", selectDay);
+  grid.onclick = selectDay;
+  grid.onkeydown = (e) => {
+    const move = {ArrowLeft:-7, ArrowRight:7, ArrowDown:1, ArrowUp:-1}[e.key];
+    if (!move) return;
+    e.preventDefault();
+    days[days.indexOf(e.target) + move]?.focus();
+  };
+}
+function showMonth() {
+  const today = dateKey();
+  const [year,month] = $(".heat-day.inspected").dataset.date.split("-").map(Number);
+  let cursor = new Date(year, month-1, 1, 12);
+  popup("刷题日历", `<div class="stack activity-month">
+    <div class="split"><button id="prevMonth" class="compact">上月</button>
+      <strong id="monthTitle" aria-live="polite"></strong><button id="nextMonth" class="compact">下月</button></div>
+    <div id="monthGrid"></div>
+    <div class="split"><b id="monthTotal"></b><button id="thisMonth" class="compact on">回到本月</button></div>
+    <small>${esc(bank.title)} · 同一道题每天只计一次，重复练习不累加。</small>
+  </div>`);
+  function draw() {
+    const y = cursor.getFullYear(), m = cursor.getMonth();
+    const rows = weekdays.map(s => `<small>${s}</small>`);
+    let total = 0, active = 0;
+    for (let i = 0; i < (cursor.getDay()+6)%7; i++) rows.push("<span></span>");
+    const length = new Date(y,m+1,0).getDate();
+    for (let i = 1; i <= length; i++) {
+      const key = dateKey(new Date(y,m,i,12)), n = dayCount(key);
+      if (key > today) {
+        rows.push(`<span class="future">${i}</span>`);
+        continue;
+      }
+      total += n;
+      if (n) active++;
+      rows.push(`<div data-date="${key}" data-heat="${heatLevel(n)}" ${key === today ? 'aria-current="date"' : ""}>
+        <span>${i}</span><b>${n} 题</b></div>`);
+    }
+    $("#monthTitle").textContent = y + " 年 " + (m+1) + " 月";
+    $("#monthGrid").innerHTML = rows.join("");
+    $("#monthTotal").textContent = `练习 ${active} 天 · 共 ${total} 题`;
+    $("#nextMonth").disabled = dateKey(cursor).slice(0,7) >= today.slice(0,7);
+    $("#prevMonth").disabled = y <= 1 && m === 0;
+  }
+  $("#prevMonth").onclick = () => { cursor.setMonth(cursor.getMonth()-1); draw(); };
+  $("#nextMonth").onclick = () => { cursor.setMonth(cursor.getMonth()+1); draw(); };
+  $("#thisMonth").onclick = () => { cursor = new Date(); cursor.setDate(1); draw(); };
+  draw();
+}
 function dailyInfo() {
   const today = dateKey(),
     target = state.settings.date,
     left = Math.round((Date.parse(target) - Date.parse(today)) / 86400000);
   const r = state.run;
-  return `<div class="daily-info"><div class="split"><small>坚持 ${Object.keys(state.days).length} 天</small><small>今日 ${state.days[today] || 0} 题</small></div>
+  return `<div class="daily-info"><div class="split"><small>坚持 ${Object.keys(state.days).length} 天</small><small>今日 ${dayCount(today)} 题</small></div>
  ${btn("prefs", left > 0 ? `距考试还有 ${left} 天` : left === 0 ? "今天考试，加油！" : "设置考试倒计时", "flat compact")}
  ${r ? `<small>${runLabel(r)} · ${esc(items()[r.ids[r.pos]].section)} · ${r.pos + 1}/${r.ids.length}</small>` : ""}</div>`;
 }
@@ -103,21 +209,125 @@ function defaultStyle(mode) {
     ? state.settings.feedback || "book"
     : mode;
 }
-function modeFields(mode) {
+const topicLabels = {
+  conceptual: "概念", procedural: "步骤", reasoning: "推理",
+  application: "应用", modeling: "建模",
+};
+const tagKey = (t) => t.id || "name:" + t.name.trim();
+function tagCatalog(pool, type) {
+  const catalog = new Map();
+  for (const q of pool) {
+    for (const t of tagsFor(q)) {
+      if (type && t.type !== type) continue;
+      const key = tagKey(t);
+      if (!catalog.has(key)) catalog.set(key, {t, ids: new Set()});
+      catalog.get(key).ids.add(state.byPaper ? q : q.id);
+    }
+  }
+  return catalog;
+}
+function topicFields(pool) {
+  const tags = pool.flatMap(tagsFor);
+  if (!tags.length) return "";
+  const kinds = Object.entries(topicLabels).filter(([id]) => tags.some((t) => t.type === id));
+  const type = kinds.length ? select("topicType", "知识点类型", [["", "全部类型"], ...kinds], "") : "";
+  return `${type}<details class="tag-picker"><summary id="tagSummary">按知识点组卷</summary>
+    <div class="stack">
+      <input id="tagQuery" type="search" placeholder="搜索知识点名称或编号" aria-label="搜索知识点">
+      <div id="tagChoices"></div>
+      <div class="split">${select("tagMatch", "多标签匹配", [["any", "匹配任一"], ["all", "全部匹配"]], "any")}
+      <button id="tagClear" class="compact flat">清空已选</button></div>
+      <small id="tagSelection"></small>
+    </div></details>`;
+}
+function bindTags(adjust) {
+  const list = $("#tagChoices");
+  if (!list) return;
+  const selected = new Map();
+  list.selectedTags = selected;
+  function summary() {
+    $("#tagSummary").textContent = "按知识点组卷 · " + (selected.size
+      ? [...selected.values()].slice(0, 2).join("、") + (selected.size > 2 ? " 等 " + selected.size + " 个" : "")
+      : "不限");
+    $("#tagSelection").textContent = selected.size > 2 ? [...selected.values()].join("、") : "";
+    adjust();
+  }
+  function refresh() {
+    const type = $("#topicType")?.value, query = $("#tagQuery").value.trim().toLowerCase();
+    const scope = $("#scope"), section = $("#section").value, paper = $("#paper")?.value;
+    const catalog = tagCatalog(scope.questionPool.filter(q =>
+      (scope.value === "all" || inScope(q, scope.value)) &&
+      (!section || q.section === section) && (!paper || q.paper === paper)
+    ), type);
+    for (const key of selected.keys()) if (!catalog.has(key)) selected.delete(key);
+    const rows = [];
+    for (const [key, {t, ids}] of catalog) {
+      const meta = [t.id, topicLabels[t.type]].filter(Boolean).join(" · ");
+      if (!(t.name + " " + meta).toLowerCase().includes(query)) continue;
+      rows.push(`<label><input type="checkbox" value="${esc(key)}" ${selected.has(key) ? "checked" : ""}>
+        <span>${esc(t.name)} <small>${esc(meta)}</small></span><small>${ids.size} 题</small></label>`);
+    }
+    list.innerHTML = rows.join("") || "<small>未找到知识点</small>";
+    summary();
+  }
+  $("#tagQuery").oninput = refresh;
+  $("#tagClear").onclick = () => { selected.clear(); $("#tagQuery").value = ""; refresh(); };
+  list.onchange = ({target}) => {
+    if (target.checked) selected.set(target.value, target.nextElementSibling.firstChild.textContent.trim());
+    else selected.delete(target.value);
+    summary();
+  };
+  for (const el of modal.querySelectorAll("#section,#paper,#topicType,#scope")) el.oninput = refresh;
+  refresh();
+}
+function matchesTags(q, type, selected, all) {
+  if (!type && !selected?.size) return true;
+  const tags = tagsFor(q).filter((t) => !type || t.type === type);
+  if (!selected?.size) return tags.length > 0;
+  const hits = tags.filter((t) => selected.has(tagKey(t))).length;
+  return all ? hits === selected.size : hits > 0;
+}
+function questionTypes(pool) {
+  return [...new Set(pool.map(questionType))];
+}
+function modeFields(mode, pool) {
   const kind = select(
     "kind",
     "题型",
-    [["", "不限题型"], ...["单选", "多选", "判断"].map((t) => [t, t])],
+    [["", "不限题型"], ...questionTypes(pool).map((t) => [t, t])],
     "",
   );
   return `<div class="fields">${kind}${mode === "exam" ? "<small>限时作答，交卷后显示答案</small>" : select("feedback", "答案显示", feedbackStyles, defaultStyle(mode))}</div>`;
 }
-function questionType(q) {
-  return q.answer.length > 1
-    ? "多选"
-    : q.options.length === 2
-      ? "判断"
-      : "单选";
+function awaitingGrade(r, k) {
+  return !!(r.done[k] && r.picks[k] && manual(items()[r.ids[k]]) && r.self?.[k] == null);
+}
+function rightAt(r, k) {
+  const q = items()[r.ids[k]];
+  return r.done[k] && (manual(q) ? r.self?.[k] === true : matchesAnswer(q, r.picks[k]));
+}
+function pendingGrades(r) {
+  return r.ids.map((_, k) => k).filter((k) => awaitingGrade(r, k));
+}
+function writtenHTML(r, q, a, show) {
+  const reading = isReading(r), locked = show || r.done[r.pos];
+  let html = "";
+  if (!reading) {
+    html = inputValues(q, a).map((value, k) =>
+      q.type === "fill"
+        ? `<label>第 ${k + 1} 空<input class="written" maxlength="500" autocomplete="off" value="${esc(value)}" ${locked ? "readonly" : ""}></label>`
+        : `<label>我的作答 · 对照参考答案自评<textarea class="written" rows="6" maxlength="6000" placeholder="写下答案或解题过程，纸上作答可注明已完成" ${locked ? "readonly" : ""}>${esc(value)}</textarea></label>`
+    ).join("");
+  }
+  if (!show) return html;
+  const waiting = !reading && awaitingGrade(r, r.pos);
+  const result = reading ? "" : waiting ? "待自评" : !a ? "未作答" : rightAt(r, r.pos) ? "回答正确" : "回答错误";
+  return html + `<section class="note stack explanation">
+    <b class="${reading || waiting ? "" : rightAt(r, r.pos) ? "right" : "wrong"}">${result}</b>
+    <div class="text">参考答案　${esc(q.answer)}</div>
+    <div class="text">${rich(q.explanation || "暂无解析")}</div>
+    ${waiting ? '<div class="row wrap">' + btn("assess:yes", "自评正确", "on") + btn("assess:no", "自评错误") + "</div>" : ""}
+  </section>`;
 }
 function inScope(q, scope) {
   const p = progress(q);
@@ -163,7 +373,7 @@ function runClock(r) {
   tick();
 }
 function optionOrder(r, q) {
-  const order = q.options.map((_, i) => i);
+  const order = (q.options || []).map((_, i) => i);
   if (
     isReading(r) || !r.randomOptions ||
     order.length <= 2 ||
@@ -185,7 +395,8 @@ function displayLetters(order, a) {
     .join("");
 }
 function choicesHTML(r, q, a, order, show) {
-  return order
+  const diagrams = q.options.every((o) => /^\[img:images\/[\w.-]+\]$/.test(o.trim()));
+  const choices = order
     .map((v, i) => {
       const l = letters[v],
         picked = a.includes(l),
@@ -203,20 +414,27 @@ function choicesHTML(r, q, a, order, show) {
             : "";
       const content = `<span class="letter">${letters[i]}</span><span class="text">${rich(q.options[v])}</span>`;
       const choice = btn("pick:" + l, content, "choice " + style);
-      if (!state.settings.exclude || show || isReading(r)) return choice;
+      const exclude = state.settings.exclude && !show && !isReading(r);
+      if (diagrams) {
+        const zoom = '<button type="button" class="zoom-option compact flat" aria-label="放大选项 ' + letters[i] + '">放大</button>';
+        return '<div class="diagram-option">' + choice + zoom +
+          (exclude ? btn("exclude:" + l, cut ? "恢复" : "排除", "compact flat") : "") + "</div>";
+      }
+      if (!exclude) return choice;
       return `<div class="row option-row">${choice}${btn("exclude:" + l, cut ? "恢复" : "排除", "compact flat")}</div>`;
     })
     .join("");
+  return diagrams ? '<div class="diagram-grid">' + choices + "</div>" : choices;
 }
 function confirmAnswer(r, q, a) {
   if (r.done[r.pos] || !a || r.finished || deferred(r) || isReading(r)) return;
   const pos = r.pos;
   r.done[pos] = true;
-  record(q, a);
+  if (!manual(q)) record(q, a);
   save();
   render();
   if (
-    state.settings[a === q.answer ? "nextRight" : "nextWrong"] &&
+    !manual(q) && state.settings[matchesAnswer(q, a) ? "nextRight" : "nextWrong"] &&
     pos + 1 < r.ids.length
   ) {
     autoAdvance = setTimeout(
@@ -230,7 +448,7 @@ function confirmAnswer(r, q, a) {
         )
           act("next");
       },
-      a === q.answer ? 850 : 1700,
+      matchesAnswer(q, a) ? 850 : 1700,
     );
   }
 }
@@ -373,13 +591,13 @@ function cardGroups(r) {
       type = questionType(q),
       a = r.picks[k];
     if (!groups.has(type)) groups.set(type, []);
-    const graded = r.finished || (!deferred(r) && r.done[k]);
+    const graded = !awaitingGrade(r, k) && (r.finished || (!deferred(r) && r.done[k]));
     const status = isReading(r)
       ? r.seen?.[k]
         ? "on"
         : ""
       : graded
-        ? r.done[k] && a === q.answer
+        ? rightAt(r, k)
           ? "right"
           : "wrong"
         : a
@@ -401,7 +619,7 @@ function cardGroups(r) {
 }
 function answerCard(r) {
   const groups = cardGroups(r);
-  const submitted = Object.values(r.done).filter(Boolean).length;
+  const submitted = Object.values(r.done).filter(Boolean).length - pendingGrades(r).length;
   const attempts = Object.values(r.picks).filter(Boolean).length;
   const summary = isReading(r)
     ? `已浏览 ${Object.keys(r.seen || {}).length} 题`
@@ -413,7 +631,7 @@ function answerCard(r) {
     `<div class="stack">
  <small>${runLabel(r)} · 共 ${r.ids.length} 题 · ${summary}</small>
  ${groups.map((g) => `<div><h3>${g.label}</h3><div class="number-grid">${g.rows.map(({ k, status }) => btn("jump:" + k, k + 1, `compact ${status} ${r.pos === k ? "here" : ""}`)).join("")}</div></div>`).join("")}
- <div class="row wrap">${solo ? "" : btn("currentPDF", "导出本卷 PDF", "compact")}${btn("saveCard", "保存图片", "compact")}${r.finished || r.pk ? "" : btn("redo", "重新答题", "compact")}</div>
+ <div class="row wrap">${solo ? "" : deferred(r) && !r.finished ? "<small>交卷后可导出本卷</small>" : btn("currentPDF", "导出本卷 PDF", "compact")}${btn("saveCard", "保存图片", "compact")}${r.finished || r.pk ? "" : btn("redo", "重新答题", "compact")}</div>
  ${r.finished ? btn("toResult", "查看结果", "primary") : btn(deferred(r) ? "submit" : "finish", deferred(r) ? "交卷" : "结束本组", "primary")}</div>`,
   );
 }
@@ -478,13 +696,14 @@ function extraReport(r) {
     : "";
   return (
     result +
-    `<div class="row wrap">${btn("card", "查看答题卡", "compact")}${r.pk ? "" : btn("rank", "排行榜", "compact")}${second < r.ids.length && !r.pk ? btn("retry", "重练错题与未答", "compact") : ""}</div>`
+    `<div class="row wrap">${btn("card", "查看答题卡", "compact")}${r.pk ? "" : btn("rank", "排行榜", "compact")}${second < r.ids.length - pendingGrades(r).length && !r.pk ? btn("retry", "重练错题与未答", "compact") : ""}</div>`
   );
 }
 function challenge(kind) {
   const pk = kind === "pk",
     daily = kind === "daily";
-  const ids = distinct.map((q) => positions.get(q));
+  const ids = distinct.filter((q) => !pk || !manual(q)).map((q) => positions.get(q));
+  if (!ids.length) return toast("双人 PK 需要可自动评分的题目");
   if (daily) {
     let seed = Number(dateKey().replaceAll("-", ""));
     for (let i = ids.length - 1; i > 0; i--) {
@@ -506,7 +725,7 @@ function challenge(kind) {
     " 题";
   popup(
     title,
-    `<div class="stack"><p>${pk ? "同一设备，两人依次做同一组题。每人交卷一次，答对多者获胜。对局不计入个人进度或排行榜。" : daily ? "每天从当前题库抽取一组题目，同一天题目相同。" : "从当前题库随机抽取，按题号去重。"}</p>
+    `<div class="stack"><p>${pk ? "同一设备，两人依次做同一组可自动评分的题。每人交卷一次，答对多者获胜。对局不计入个人进度或排行榜。" : daily ? "每天从当前题库抽取一组题目，同一天题目相同。" : "从当前题库随机抽取，按题号去重。"}</p>
  ${state.run ? '<small class="wrong">新练习将替换未完成的练习。</small>' : ""}
  <button class="primary" id="beginChallenge">${pk ? "玩家一开始" : "开始练习"}</button></div>`,
   );
@@ -518,7 +737,7 @@ function challenge(kind) {
     );
 }
 function nextPlayer(r) {
-  const right = r.ids.filter((i, k) => r.picks[k] === items()[i].answer).length;
+  const right = r.ids.filter((i, k) => matchesAnswer(items()[i], r.picks[k])).length;
   r.pk.first = { score: right };
   r.pos = 0;
   r.done = {};
@@ -633,7 +852,7 @@ function directory(byPaper = false, reverse = false) {
  ${data
    .map(({ label, index, qs }) => {
      const pool = state.byPaper ? qs : unique(qs);
-     const types = ["单选", "多选", "判断"]
+     const types = questionTypes(pool)
        .map((t) => {
          const group = pool.filter((q) => questionType(q) === t);
          return group.length
@@ -653,6 +872,9 @@ function directory(byPaper = false, reverse = false) {
 }
 function practiceAction(a, x, r, q) {
   switch (a) {
+    case "month":
+      showMonth();
+      break;
     case "switchMode":
       chooseMode(r);
       break;
@@ -755,7 +977,7 @@ function practiceAction(a, x, r, q) {
     case "retryNow":
       start(
         "book",
-        r.ids.filter((i, k) => !r.done[k] || r.picks[k] !== items()[i].answer),
+        r.ids.filter((i, k) => !awaitingGrade(r, k) && !rightAt(r, k)),
         { style: "book" },
       );
       break;

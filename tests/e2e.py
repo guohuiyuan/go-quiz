@@ -90,9 +90,16 @@ def test_pdf(url):
     click("setup:exam")
     expect(page.locator("#order")).to_have_value("random")
     page.fill("#count", "5")
+    expect(page.locator("#part")).to_have_value("combined")
+    assert page.locator("#part option").evaluate_all("opts=>opts.map(o=>o.value)") == [
+        "combined", "both", "answers"
+    ]
+    expect(page.locator("#explain")).to_be_visible()
     with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
     ids = sent.value.post_data_json["ids"]
+    assert sent.value.post_data_json["part"] == "combined"
+    assert dl.value.suggested_filename.endswith("题目与答案.pdf")
     assert len(set(ids)) == 5 and dl.value.path().read_bytes().startswith(b"%PDF-")
     page.select_option("#part", "both")
     page.select_option("#layout", "quick")
@@ -106,8 +113,8 @@ def test_pdf(url):
         )
     click("start:exam")
     click("card")
-    click("currentPDF")
-    expect(page.locator("#part")).to_have_count(0)
+    expect(page.locator('[data-action="currentPDF"]')).to_have_count(0)
+    expect(page.locator("dialog")).to_contain_text("交卷后可导出本卷")
     click("close")
     click("submit")
     click("finish")
@@ -116,6 +123,8 @@ def test_pdf(url):
     with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
     assert sent.value.post_data_json["ids"] == ids
+    assert sent.value.post_data_json["part"] == "answers"
+    assert dl.value.suggested_filename.endswith("答案含原题.pdf")
     assert dl.value.path().read_bytes().startswith(b"%PDF-")
     click("close")
     click("home")
@@ -252,6 +261,26 @@ def test_server(url):
         expect(page.locator("#results")).to_contain_text("共 8418 题")
         click("countMode:unique")
         expect(page.locator("#results")).to_contain_text("共 3370 题")
+        page.fill("#query", "类比推理")
+        expect(page.locator("#results .question-info")).to_have_count(20)
+        click("more")
+        click("listExam")
+        click("useAll")
+        assert page.evaluate("""() => {
+            const pool = candidates()
+            return pool.length > 20 && pool.every(q => searchable(q).includes("类比推理")) &&
+              Number(document.querySelector("#count").value) === pool.length
+        }""")
+        click("close")
+        # A later paper may contain another version of a shared question.
+        ref = page.evaluate("""() => {
+            const row = items().find(q => !distinct.includes(q) && q.paper)
+            return [row.paper,row.id]
+        }""")
+        page.fill("#query", " ".join(ref))
+        click("listExam")
+        assert page.evaluate("([paper,id])=>candidates().some(q=>q.id===id && q.paper===paper)", ref)
+        click("close")
         click("home")
         n = page.locator(".ranges button small").first.inner_text()
         click("range:0")
@@ -260,7 +289,7 @@ def test_server(url):
         click("setup:study")
         page.select_option("#section", "资料分析")
         click("start:study")
-        expect(page.locator("details")).to_contain_text("阅读材料")
+        expect(page.locator("details").filter(has_text="阅读材料")).to_contain_text("阅读材料")
         page.locator("main img").first.scroll_into_view_if_needed()
         page.locator("main img").first.evaluate("img => img.decode()")
         click("banks")

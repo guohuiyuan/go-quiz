@@ -143,3 +143,6 @@ select {
 }
 #practice.large { font-size: 20px; }
 #practice.large h2 { font-size: 23px; }
+
+.written { box-sizing:border-box; width:100%; padding:12px; font:inherit; color:inherit; background:transparent; border:1px solid #788879; border-radius:10px; }
+textarea.written { min-height:8em; }

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -32,8 +33,25 @@ type bankOption struct {
 	digest [32]byte
 }
 
+// A corrected diagram changes the exercise even when its file name stays the same.
+func contentDigest(canonical []byte, assets Assets) [32]byte {
+	names := make([]string, 0, len(assets))
+	for name := range assets {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	h := sha256.New()
+	h.Write(canonical)
+	for _, name := range names {
+		h.Write([]byte(name))
+		digest := sha256.Sum256(assets[name])
+		h.Write(digest[:])
+	}
+	return [32]byte(h.Sum(nil))
+}
+
 func inspectBank(data []byte, file string) (bankOption, error) {
-	b, _, err := decode(data)
+	b, assets, err := decode(data)
 	if err != nil {
 		return bankOption{}, err
 	}
@@ -42,7 +60,7 @@ func inspectBank(data []byte, file string) (bankOption, error) {
 		ids[q.ID] = true
 	}
 	canonical, _ := json.Marshal(b)
-	return bankOption{digest: sha256.Sum256(canonical), ID: b.ID, Title: b.Title, File: file, Count: len(b.Questions), Unique: len(ids), data: data}, nil
+	return bankOption{digest: contentDigest(canonical, assets), ID: b.ID, Title: b.Title, File: file, Count: len(b.Questions), Unique: len(ids), data: data}, nil
 }
 
 // Repository archives have a generated top directory. Inspect only JSON and
@@ -128,7 +146,7 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 
 type fetchFunc func(context.Context, remoteLink, int64) ([]byte, error)
 
-var errNoBank = errors.New("没有找到可用题库。请提供知晴 JSON、带图行测 ZIP 或原版行测仓库。")
+var errNoBank = errors.New("没有找到可用题库。请提供知晴 JSON、图文 ZIP 或原版行测仓库。")
 
 // Some Gitee repositories serve an HTML download page instead of a ZIP.
 // Resolve candidate paths from the public tree, never from arbitrary response URLs.
@@ -217,7 +235,23 @@ func (s store) remoteOptions(ctx context.Context, link remoteLink, fetch fetchFu
 		var b Bank
 		if json.Unmarshal(old, &b) == nil {
 			canonical, _ := json.Marshal(b)
-			if sha256.Sum256(canonical) == o.digest {
+			names, e := pictureNames(b)
+			if e != nil {
+				continue
+			}
+			local := Assets{}
+			for _, name := range names {
+				var blob []byte
+				e = s.QueryRowContext(ctx, "SELECT body FROM assets WHERE name=?", assetKey(b.ID, name)).Scan(&blob)
+				if e == sql.ErrNoRows {
+					break
+				}
+				if e != nil {
+					return nil, e
+				}
+				local[name] = blob
+			}
+			if e == nil && contentDigest(canonical, local) == o.digest {
 				o.Status = "same"
 			}
 		}

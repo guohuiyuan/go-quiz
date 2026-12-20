@@ -88,13 +88,16 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 		return b, err
 	}
 	if b.ID == personal {
-		if _, err = tx.Exec("DELETE FROM assets"); err != nil {
+		_, err = tx.Exec("DELETE FROM assets WHERE name GLOB '题目图/*' OR name GLOB '公式图/*'")
+	} else {
+		_, err = tx.Exec("DELETE FROM assets WHERE name GLOB ?", b.ID+"/*")
+	}
+	if err != nil {
+		return b, err
+	}
+	for k, v := range assets {
+		if _, err = tx.Exec("INSERT INTO assets VALUES(?,?)", assetKey(b.ID, k), v); err != nil {
 			return b, err
-		}
-		for k, v := range assets {
-			if _, err = tx.Exec("INSERT INTO assets VALUES(?,?)", k, v); err != nil {
-				return b, err
-			}
 		}
 	}
 	selectBank := "INSERT OR REPLACE INTO preference VALUES('current',?)"
@@ -156,6 +159,7 @@ func (s store) router(host string) http.Handler {
 			}
 			typ := "application/json"
 			if route == "GET /img/{id...}" {
+				w.Header().Set("Cache-Control", "no-store")
 				typ = http.DetectContentType(buf)
 				if typ != "image/png" && typ != "image/jpeg" {
 					http.NotFound(w, r)

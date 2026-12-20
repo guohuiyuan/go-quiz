@@ -16,7 +16,7 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 	if id == personal && !licensed {
 		return nil, errors.New("行测真题需要另行取得分发许可，仅限已获授权的发布者在命令行打包")
 	}
-	archive := target == "bank" && id == personal
+	archive := target == "bank"
 	if !archive && target != "bilibili" && target != "douyin" {
 		return nil, errors.New("未知平台")
 	}
@@ -27,16 +27,19 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	p := appBank{Bank: b}
-	if id == personal {
-		if err := s.writeXingce(z, &p, target); err != nil {
+	if archive && id != personal {
+		if names, e := pictureNames(b); e != nil || len(names) == 0 {
+			return nil, errors.New("纯文字题库请用 JSON")
+		}
+	}
+	if err := s.writePictures(z, &p, target); err != nil {
+		return nil, err
+	}
+	if archive {
+		if err := z.Close(); err != nil {
 			return nil, err
 		}
-		if archive {
-			if err := z.Close(); err != nil {
-				return nil, err
-			}
-			return buf.Bytes(), nil
-		}
+		return buf.Bytes(), nil
 	}
 	data, err := json.Marshal(p)
 	if err != nil {
@@ -72,6 +75,13 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 delete packaged.entries;
 delete packaged.papers;
 `...)
+			}
+			if name == "main.js" {
+				response, err := bundle.ReadFile("web/response.js")
+				if err != nil {
+					return nil, err
+				}
+				prefix = append(prefix, response...)
 			}
 			src = append(prefix, src...)
 		}

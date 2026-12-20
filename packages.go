@@ -163,10 +163,8 @@ func (s store) miniTool(b Bank, number int) ([]byte, bool, error) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	p := appBank{Bank: b}
-	if b.ID == personal {
-		if err := s.writeXingce(z, &p, "xiaohongshu"); err != nil {
-			return nil, false, err
-		}
+	if err := s.writePictures(z, &p, "xiaohongshu"); err != nil {
+		return nil, false, err
 	}
 	if number > 1 {
 		p.ID = fmt.Sprintf("%s-%02d", b.ID, number)
@@ -191,6 +189,13 @@ func (s store) miniTool(b Bank, number int) ([]byte, bool, error) {
 		body, e := bundle.ReadFile(dir + name)
 		if e != nil {
 			return nil, false, e
+		}
+		if name == "practice.js" {
+			response, err := bundle.ReadFile("web/response.js")
+			if err != nil {
+				return nil, false, err
+			}
+			body = append(response, body...)
 		}
 		if e = addFile(z, name, body); e != nil {
 			return nil, false, e

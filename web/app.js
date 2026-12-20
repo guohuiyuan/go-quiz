@@ -34,14 +34,17 @@ const esc = (s) =>
       ],
   );
 function rich(s) {
-  let str = esc(s);
-  return personal()
-    ? str.replace(
-        /\[img:((题目图|公式图)\/[\w.-]+)\]/g,
-        (_, path, kind) =>
-          `<img class="${kind === "公式图" ? "formula" : ""}" src="${solo ? esc(bank.pictures[path].path) : "/img/" + path}" alt="${kind}" loading="lazy">`,
-      )
-    : str;
+  return esc(s).replace(
+    /\[img:((题目图|公式图|images)\/[\w.-]+)\]/g,
+    (token, path, kind) => {
+      if (personal() === (kind === "images")) return token;
+      const src = solo ? bank.pictures?.[path]?.path
+        : "/img/" + (personal() ? "" : bank.id + "/") + path;
+      if (!src) return token;
+      return '<img class="' + (kind === "公式图" ? "formula" : "") +
+        '" src="' + esc(src) + '" alt="' + (kind === "images" ? "题目配图" : kind) + '" loading="lazy">';
+    },
+  );
 }
 const btn = (a, t, c = "", i = "") =>
   `<button data-action="${a}" class="${c}">${i ? icon(i) : ""}${t}</button>`;
@@ -102,8 +105,11 @@ let bank,
   timer,
   pending = Promise.resolve(),
   query = "",
+  tagMode = "any",
+  libraryOrder = "orig",
   page = 0,
   review;
+const activeTags = new Map();
 const personal = () => bank.id === "errrc-xingce";
 const level = (q) => state.levels[q.id] || q.rating;
 const unique = (qs) => {
@@ -234,6 +240,9 @@ function render(v) {
   clearInterval(timer);
   if (v) {
     view = v;
+    activeTags.clear();
+    tagMode = "any";
+    libraryOrder = "orig";
     query = "";
     page = 0;
     window.scrollTo(0, 0);
@@ -285,11 +294,12 @@ function home() {
    [subset("fav").length, "收藏"],
  ])}
  ${dailyInfo()}
+ ${practiceHeatmap()}
  <div class="progress"><div class="split"><small>题库进度</small><b>${pct}%</b></div><div class="bar"><i style="width:${pct}%"></i></div>
  <div class="split"><small>正确率　${n ? Math.round((correct * 100) / n) + "%" : "—"}</small>${btn("history", "学习记录", "flat compact")}</div></div>
  <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>${counter()}
  </section></aside>
- <div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", solo ? "按难度组卷" : "按难度组卷 / PDF", "on compact", "settings")}</div>
+ <div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", solo ? "知识点与难度组卷" : "知识点与难度组卷 / PDF", "on compact", "settings")}</div>
  <div class="modes">${Object.entries(modes)
    .map(([k, [t, d]]) =>
      btn(
@@ -307,6 +317,7 @@ function home() {
  <section class="box chapters"><div class="split"><h2>专题训练</h2>${btn("directory", "题库目录", "compact on", "book")}</div>${list}</section>
  </div></div>
  <footer>知晴　·　${solo ? "github.com/guohuiyuan/go-quiz" : '<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>'}　·　程序 AGPL v3${personal() ? "　·　题库 ERRRC/xingcezhenti，适用原许可" : ""}</footer>`;
+  bindCalendar();
 }
 const ranges = [
   [800, 1700, "≤ 1700"],
@@ -350,7 +361,7 @@ function sections() {
 function options(list) {
   return [["", "全部"], ...list.map((v) => [v, v])];
 }
-function pdfControls(locked = false) {
+function pdfControls() {
   return `<div class="pdf-controls stack">
  <div class="fields">
  ${select(
@@ -363,22 +374,19 @@ function pdfControls(locked = false) {
    ],
    "portrait",
  )}
- ${
-   locked
-     ? ""
-     : select(
-         "part",
-         "导出内容",
-         [
-           ["questions", "题目册 PDF"],
-           ["answers", "答案册 PDF"],
-           ["both", "题目＋答案 ZIP"],
-         ],
-         "questions",
-       )
- }
+ ${select(
+   "part",
+   "导出方式",
+   [
+     ["combined", "合并 PDF"],
+     ["both", "双册 ZIP"],
+     ["answers", "仅答案 PDF"],
+   ],
+   "combined",
+ )}
  </div>
- <label class="row" id="withExplain" hidden><input type="checkbox" id="explain">答案册附详细解析</label>
+ <small id="pdfHint" aria-live="polite"></small>
+ <label class="row"><input type="checkbox" id="explain">附详细解析</label>
  <button type="button" class="on" id="pdf">导出 PDF</button>
  ${personal() ? "<small>行测真题仅供个人学习，请勿转发。</small>" : ""}
  <small role="status" id="pdfStatus"></small></div>`;
@@ -387,11 +395,15 @@ function bindPDF(selection) {
   const part = $("#part"),
     button = $("#pdf"),
     status = $("#pdfStatus");
-  if (part)
-    part.onchange = () => {
-      $("#withExplain").hidden = part.value === "questions";
-      button.textContent = part.value === "both" ? "导出双册 ZIP" : "导出 PDF";
-    };
+  part.onchange = () => {
+    $("#pdfHint").textContent = {
+      combined: "同一份 PDF，先排题目，再排含原题的答案。",
+      both: "压缩包内有两份 PDF，分别是题目册和含原题的答案册。",
+      answers: "只导出答案册，每道题先列原题，再给答案。",
+    }[part.value];
+    button.textContent = part.value === "both" ? "导出双册 ZIP" : "导出 PDF";
+  };
+  part.onchange();
   button.onclick = async () => {
     const ids = selection();
     if (!ids) return;
@@ -400,8 +412,8 @@ function bindPDF(selection) {
     const opts = {
       ids,
       layout: $("#layout").value,
-      part: part?.value || "questions",
-      explain: !$("#withExplain").hidden && $("#explain").checked,
+      part: part.value,
+      explain: $("#explain").checked,
       save,
     };
     button.disabled = true;
@@ -418,7 +430,7 @@ function bindPDF(selection) {
       else {
         const a = document.createElement("a");
         a.href = URL.createObjectURL(await r.blob());
-        a.download = `知晴-${id}-${ids.length}题-${{ questions: "题目.pdf", answers: "答案.pdf", both: "双册.zip" }[opts.part]}`;
+        a.download = `知晴-${id}-${ids.length}题-${{ combined: "题目与答案.pdf", answers: "答案含原题.pdf", both: "双册.zip" }[opts.part]}`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         status.textContent = `已导出 ${ids.length} 题`;
@@ -437,30 +449,38 @@ function setup(
   source = "all",
   range = [800, 4000],
   ascending = false,
+  fromList = false,
 ) {
+  const pool = fromList ? listMatches() : items();
+  const paperCounts = fromList ? new Map() : papers;
+  if (fromList) {
+    for (const {paper} of pool)
+      if (paper) paperCounts.set(paper, (paperCounts.get(paper) || 0) + 1);
+  }
+  const context = fromList ? [nav[view] || "笔记本", chosenTagLabel(), query.trim()].filter(Boolean).map(esc).join(" · ") : "";
   let draft;
   function preview() {
     if (!$("#count").reportValidity() || !+$("#count").value) return;
     return (draft ??= choose(mode));
   }
   popup(
-    mode === "exam" && !solo ? "按难度组卷" : modes[mode][0],
-    `<div class="stack"><div class="paper-fields stack">${select("section", "章节", options(sections()), section)}
- ${papers.size ? select("paper", "试卷", [["", "全部试卷"], ...Array.from(papers, ([p, n]) => [p, `${p} · ${n} 题`])], "") : ""}
- </div>${modeFields(mode)}<div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
+    mode === "exam" && !solo ? "知识点与难度组卷" : modes[mode][0],
+    `<div class="stack">${context ? `<small class="list-context">来自${context} · ${state.byPaper ? pool.length : unique(pool).length} 题</small>` : ""}<div class="paper-fields stack">${select("section", "章节", options([...new Set(pool.map(q => q.section))]), section)}
+ ${paperCounts.size ? select("paper", "试卷", [["", "全部试卷"], ...Array.from(paperCounts, ([p, n]) => [p, `${p} · ${n} 题`])], "") : ""}
+ </div>${topicFields(pool)}${modeFields(mode, pool)}<div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
  <div class="fields">${scoreInput("min", "最低难度分", range[0])}${scoreInput("max", "最高难度分", range[1])}</div>
  <div class="${mode === "exam" ? "fields" : ""}">${select(
    "scope",
-   "出题范围",
+   fromList ? "在当前列表内筛选" : "出题范围",
    [
-     ["all", "全部题目"],
+     ["all", fromList ? "当前列表全部题目" : "全部题目"],
      ["new", "仅未做"],
      ["wrong", "错题本"],
      ["fav", "收藏"],
      ["notes", "有笔记"],
      ["second", "二刷 · 易错与标记"],
      ["sprint", "冲刺 · 反复出错"],
-   ],
+   ].filter(([key]) => !fromList || source === "all" || key !== "all"),
    source,
  )}${
    mode === "exam"
@@ -471,8 +491,9 @@ function setup(
            ["random", "随机抽题"],
            ["original", "原始顺序"],
            ["asc", "难度从低到高"],
+           ["desc", "难度从高到低"],
          ],
-         "random",
+         fromList && libraryOrder !== "orig" ? libraryOrder : "random",
        )
      : ""
  }</div>
@@ -485,14 +506,16 @@ function setup(
          [
            ["original", "原始顺序"],
            ["asc", "难度从低到高"],
+           ["desc", "难度从高到低"],
            ["random", "随机抽题"],
          ],
-         ascending ? "asc" : "original",
+         fromList && libraryOrder !== "orig" ? libraryOrder : ascending ? "asc" : "original",
        )
      : ""
  }
  <div class="split"><small id="matched"></small>${btn("useAll", "全部选取", "flat compact")}</div>${current() ? '<small class="wrong">开始新练习将替换未完成的练习。</small>' : ""}</div>${solo ? "" : pdfControls()}${btn("start:" + mode, mode === "exam" ? "开始考试" : "开始作答", "primary")}`,
   );
+  $("#scope").questionPool = pool;
   let wanted = 10;
   $("#count").oninput = () => {
     draft = null;
@@ -538,8 +561,9 @@ function setup(
       adjust();
     };
   modal
-    .querySelectorAll("#section,#paper,#scope,#order,#min,#max,#kind")
+    .querySelectorAll("#section,#paper,#scope,#order,#min,#max,#kind,#tagMatch")
     .forEach((el) => (el.oninput = adjust));
+  bindTags(adjust);
   adjust();
 }
 function candidates() {
@@ -548,12 +572,16 @@ function candidates() {
     p = $("#paper")?.value,
     s = $("#section").value,
     kind = $("#kind")?.value,
+    selected = $("#tagChoices")?.selectedTags,
+    allTags = $("#tagMatch")?.value === "all",
+    topicType = $("#topicType")?.value,
     scope = $("#scope").value;
-  const matches = items().filter(
+  const matches = $("#scope").questionPool.filter(
     (q) =>
       (!p || q.paper === p) &&
       (!s || q.section === s) &&
       (!kind || questionType(q) === kind) &&
+      matchesTags(q, topicType, selected, allTags) &&
       level(q) >= lo &&
       level(q) <= hi &&
       (scope === "all" || inScope(q, scope)),
@@ -563,6 +591,7 @@ function candidates() {
 function choose(mode) {
   let qs = candidates();
   if ($("#order")?.value === "asc") qs.sort((a, b) => level(a) - level(b));
+  if ($("#order")?.value === "desc") qs.sort((a, b) => level(b) - level(a));
   if (mode === "random" || $("#order")?.value === "random")
     for (let i = qs.length - 1; i > 0; i--) {
       let j = Math.floor(Math.random() * (i + 1));
@@ -595,6 +624,7 @@ function start(mode, ids, options = {}) {
     randomOptions:
       !!state.settings.shuffle && mode !== "exam" && !isReading({ mode }),
     pos: 0,
+    self: {},
     picks: {},
     done: {},
     end: minutes ? Date.now() + minutes * 60000 : 0,
@@ -602,17 +632,17 @@ function start(mode, ids, options = {}) {
   save();
   render("run");
 }
-function record(q, a) {
+function record(q, a, correct = matchesAnswer(q, a)) {
   if (!a) return;
   trackAnswer(q);
   const p = (state.data[q.id] ??= {});
   p.n = (p.n || 0) + 1;
-  p.ok = (p.ok || 0) + Number(q.answer === a);
-  if (q.answer !== a) {
+  p.ok = (p.ok || 0) + Number(correct);
+  if (!correct) {
     p.misses = (p.misses || 0) + 1;
     p.wrong = true;
   } else if (!state.settings.keepWrong) p.wrong = false;
-  p.last = a;
+  p.last = q.options?.length ? a : true;
 }
 function finish() {
   const r = state.run;
@@ -620,7 +650,7 @@ function finish() {
   if (r.pk && !r.pk.first) return nextPlayer(r);
   if (deferred(r))
     r.ids.forEach((i, k) => {
-      if (!r.pk && !r.done[k]) record(items()[i], r.picks[k] || "");
+      if (!r.pk && !r.done[k] && !manual(items()[i])) record(items()[i], r.picks[k] || "");
       r.done[k] = true;
     });
   r.finished = true;
@@ -637,23 +667,25 @@ function finish() {
   render("report");
 }
 function score(r) {
-  return r.ids.filter((i, k) => r.done[k] && r.picks[k] === items()[i].answer)
-    .length;
+  return r.ids.filter((_, k) => rightAt(r, k)).length;
 }
 function report() {
   const r = current(),
     n = r.ids.length,
+    pendingSelf = pendingGrades(r),
+    graded = n - pendingSelf.length,
     ok = score(r);
   main.innerHTML = `<section class="box stack article"><h2>${isReading(r) ? "背题结束" : "本组完成"}</h2>${
     isReading(r)
       ? `已浏览 ${Object.keys(r.seen || {}).length} / ${n} 题`
       : stats([
-          [Math.round((ok / n) * 100) + "%", "正确率"],
+          [graded ? Math.round((ok / graded) * 100) + "%" : "—", pendingSelf.length ? "已判正确率" : "正确率"],
           [ok, "答对"],
-          [n - ok, "答错或未答"],
+          [graded - ok, "答错或未答"],
         ])
   }
- ${extraReport(r)}<div class="row wrap">${r.ids.map((i, k) => btn("jump:" + k, k + 1, "compact " + (isReading(r) ? "" : r.done[k] && r.picks[k] === items()[i].answer ? "right" : "wrong"))).join("")}</div>
+ ${!isReading(r) && pendingSelf.length ? btn("jump:" + pendingSelf[0], "待自评 " + pendingSelf.length + " 题 · 去自评", "on") : ""}
+ ${extraReport(r)}<div class="row wrap">${r.ids.map((i, k) => btn("jump:" + k, k + 1, "compact " + (isReading(r) ? "" : awaitingGrade(r, k) ? "on" : rightAt(r, k) ? "right" : "wrong"))).join("")}</div>
  <small>点击题号查看解析</small>${solo ? "" : btn("currentPDF", "导出本卷 PDF")}${btn("home", "返回首页", "primary")}</section>`;
 }
 
@@ -663,7 +695,6 @@ function question() {
     q = items()[ids[pos]],
     p = progress(q),
     a = isReading(r) || (r.finished && !r.done[pos]) ? "" : picks[pos] || "",
-    multi = q.answer.length > 1,
     exam = deferred(r) && !r.finished,
     order = optionOrder(r, q),
     show = r.finished || mode === "study" ||
@@ -675,64 +706,188 @@ function question() {
   }
   main.innerHTML = `<div class="stack article"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${runLabel(r)}　${pos + 1} / ${ids.length}</b>${btn("card", r.finished ? "答题卡" : '<span id="time"></span> 答题卡', "compact")}</div>
  <div class="bar"><i style="width:${(100 * (pos + 1)) / ids.length}%"></i></div><div class="box stack">
- <div class="split"><div class="row wrap"><span class="badge">${multi ? "多选" : q.options.length === 2 ? "判断" : "单选"}</span>${r.pk && !r.finished ? scoreTag(q) : btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + esc(q.topic)}</small></div>${r.pk && !r.finished ? "" : btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
+ <div class="split"><div class="row wrap"><span class="badge">${questionType(q)}</span>${r.pk && !r.finished ? scoreTag(q) : btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + tagsFor(q).map(t => `<span class="knowledge-tag" title="${esc(t.id)}">${esc(t.name)}${t.type ? " · " + topicLabels[t.type] : ""}</span>`).join(" ")}</small></div>${r.pk && !r.finished ? "" : btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
  ${q.paper && state.settings.source !== false ? `<small>${esc(q.paper)} · ${esc(q.id)}</small>` : ""}
  ${q.material ? `<details open><summary>阅读材料</summary><div class="text note">${rich(q.material)}</div></details>` : ""}
  <div class="text stem">${rich(q.stem)}</div>
  ${exam && r.done[pos] ? "<small>本题已在逐题模式提交，交卷时会保留原判分。</small>" : ""}
- ${choicesHTML(r, q, a, order, show)}
- ${show ? `<section class="note stack explanation"><b class="${a === q.answer ? "right" : isReading(r) ? "" : "wrong"}">${isReading(r) ? "" : a === q.answer ? "回答正确　" : `${a ? "你的答案 " + displayLetters(order, a) : "未作答"}　`}正确答案 ${displayLetters(order, q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div>${order.some((v, i) => v !== i) ? `<small>解析中的原选项对应当前 ${order.map((v, i) => "ABCDEFGH"[v] + "→" + "ABCDEFGH"[i]).join("、")}</small>` : ""}</section>` : ""}
+ ${q.options?.length ? choicesHTML(r, q, a, order, show) : writtenHTML(r, q, a, show)}
+ ${show && q.options?.length ? `<section class="note stack explanation"><b class="${a === q.answer ? "right" : isReading(r) ? "" : "wrong"}">${isReading(r) ? "" : a === q.answer ? "回答正确　" : `${a ? "你的答案 " + displayLetters(order, a) : "未作答"}　`}正确答案 ${displayLetters(order, q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div>${order.some((v, i) => v !== i) ? `<small>解析中的原选项对应当前 ${order.map((v, i) => "ABCDEFGH"[v] + "→" + "ABCDEFGH"[i]).join("、")}</small>` : ""}</section>` : ""}
  ${show && !r.pk ? `<label>我的笔记<textarea id="note" rows="2" maxlength="2000">${esc(p.note)}</textarea></label>` : ""}
  <div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
  <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div></div></div>`;
   runClock(r);
 }
 function historyPage() {
-  main.innerHTML = `<section class="stack box"><h2>学习记录 · ${esc(bank.title)}</h2><small>最近 20 组练习与考试，点击查看结果</small>${state.history.map((r, k) => btn("historyItem:" + k, `${r.pk ? "双人 PK" : runLabel(r)}　${score(r)} / ${r.ids.length}　<small>${esc(r.date)}</small>`)).join("") || "还没有完成练习"}</section>`;
+  main.innerHTML = `<section class="stack box"><h2>学习记录 · ${esc(bank.title)}</h2><small>最近 20 组练习与考试，点击查看结果</small>${state.history.map((r, k) => btn("historyItem:" + k, `${r.pk ? "双人 PK" : runLabel(r)}　${score(r)} / ${r.ids.length}　${pendingGrades(r).length ? "待自评 " + pendingGrades(r).length + " 题　" : ""}<small>${esc(r.date)}</small>`)).join("") || "还没有完成练习"}</section>`;
+}
+function listTagPicker() {
+  return `<details id="libraryTags">
+    <summary><strong>标签筛选</strong><small id="tagInventory"></small>
+      <span class="tag-toggle"></span></summary>
+    <div class="tag-tools">
+      <input type="search" id="listTagQuery" placeholder="查找标签名称、编号或类型" aria-label="查找列表标签">
+      ${select("listTagMatch", "", [["any", "匹配任一标签"], ["all", "同时匹配全部"]], tagMode)}
+      <button class="flat compact" id="listTagClear">清空已选</button>
+    </div>
+    <div id="listTagChoices" role="group" aria-label="可选标签"></div>
+  </details>`;
+}
+function bindListTags() {
+  const panel = $("#libraryTags"), choices = $("#listTagChoices");
+  const input = $("#listTagQuery"), mode = $("#listTagMatch");
+  mode.setAttribute("aria-label", "列表标签匹配方式");
+  function draw() {
+    if (!panel.open) return;
+    const needle = normalizeSearch(input.value);
+    const rows = [];
+    for (const [key, {t, ids}] of panel.catalog) {
+      const type = topicLabels[t.type] || "";
+      if (needle && !normalizeSearch([t.name, t.id, type, t.type].join(" ")).includes(needle)) continue;
+      rows.push(`<label title="${esc(t.id || t.name)}">
+        <input type="checkbox" value="${esc(key)}" ${activeTags.has(key) ? "checked" : ""}>
+        <span>${esc(t.name)}${type ? ` <small>${type}</small>` : ""}</span>
+        <small>${ids.size} 题</small></label>`);
+    }
+    choices.innerHTML = rows.join("") || `<small>${needle ? "没找到这个标签" : "当前范围内暂无标签"}</small>`;
+    choices.scrollTop = 0;
+  }
+  panel.ontoggle = draw;
+  input.oninput = draw;
+  choices.onchange = ({target}) => {
+    const key = target.value;
+    if (target.checked) activeTags.set(key, panel.catalog.get(key).t.name);
+    else activeTags.delete(key);
+    page = 0;
+    results();
+  };
+  mode.onchange = () => {
+    tagMode = mode.value;
+    page = 0;
+    results();
+  };
+  $("#listTagClear").onclick = () => {
+    activeTags.clear();
+    input.value = "";
+    page = 0;
+    results();
+    draw();
+  };
+  // Keep the scroll position and keyboard focus when toggling individual tags.
+  panel.sync = (pool) => {
+    if (panel.sourceQuery !== query) {
+      panel.sourceQuery = query;
+      const byCount = [...tagCatalog(pool)].sort((a,b) => b[1].ids.size - a[1].ids.size);
+      panel.catalog = new Map(byCount);
+      draw();
+    } else if (panel.open) {
+      for (const el of choices.querySelectorAll("input"))
+        el.checked = activeTags.has(el.value);
+    }
+    $("#tagInventory").textContent = panel.catalog.size + " 个" +
+      (activeTags.size ? " · 已选 " + activeTags.size : "");
+    $("#listTagClear").disabled = !activeTags.size;
+  };
+}
+function chosenTagLabel() {
+  return [...activeTags.values()].join(tagMode === "all" ? " 且 " : " 或 ");
 }
 function library() {
-  const list = subset(view);
-  main.innerHTML = `<section class="stack box"><div class="split mobilewrap"><h2>${nav[view] || "笔记本"} · ${esc(bank.title)}（${list.length}）</h2><div class="row wrap">${view === "banks" && !solo ? btn("package", "按平台打包", "on") : ""}${view === "banks" && !solo && !personal() ? btn("export", "导出作品") : ""}${list.length ? btn("practice", "开始练习", "primary") : ""}</div></div>
- ${view === "banks" && !solo ? switcher() : ""}
- ${distinct.length !== items().length ? `<small>${bankSize()}</small>${counter()}` : ""}
- ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
- <div class="searchbar"><input type="search" id="query" value="${esc(query)}" placeholder="搜索题干、题号或章节">${select(
-   "sort",
-   "",
-   [
-     ["orig", "原始顺序"],
-     ["asc", "难度升序"],
-     ["desc", "难度降序"],
-   ],
-   "orig",
- )}</div><div id="results" class="list"></div></section>`;
+  const list = subset(view), manage = view === "banks" && !solo;
+  main.innerHTML = `<section class="stack box library">
+    <div class="split library-heading"><div><h2>${nav[view] || "笔记本"}<small>共 ${list.length} 题</small></h2>
+      <small>${esc(bank.title)}</small></div>
+      <div class="row list-actions">${btn("practice", "开始练习", "", "book")}${btn("listExam", solo ? "组卷" : "组卷 / PDF", "primary", "exam")}</div>
+    </div>
+    ${manage ? `<div class="manage-bank">${switcher()}${btn("package", "按平台打包", "compact")}${personal() ? "" : btn("export", "导出作品", "compact")}</div>` : ""}
+    ${distinct.length !== items().length ? `<small>${bankSize()}</small>${counter()}` : ""}
+    ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
+    <div class="searchbar"><input type="search" id="query" value="${esc(query)}" aria-label="搜索题干、标签、题型、题号、试卷或难度" placeholder="搜索题干、标签、题型、题号…">
+    ${select("sort", "", [["orig","原始顺序"],["asc","难度升序"],["desc","难度降序"]], libraryOrder)}</div>
+    ${listTagPicker()}
+    <div id="listSummary" class="split wrap"></div>
+    <div id="results" class="list"></div></section>`;
+  $("#sort").setAttribute("aria-label", "题目排序");
+  bindListTags();
   results();
 }
+function stemPreview(q) {
+  const text = q.stem.replace(/\[img:[^\]]+\]/g, "〔图〕").replace(/\s+/g," ").trim();
+  const limit = 16;
+  const chars = Array.from(text.slice(0, limit * 2 + 1));
+  return esc(chars.slice(0, limit).join("") + (chars.length > limit ? "…" : ""));
+}
+function questionInfo(q, detail = false) {
+  const p = progress(q), index = positions.get(q);
+  const source = [q.section, q.paper, "题号 " + q.id].filter(Boolean);
+  const tags = tagsFor(q).map((t, k) => {
+    const label = esc(t.name) + (topicLabels[t.type] ? `<span>${topicLabels[t.type]}</span>` : "");
+    return detail
+      ? `<span class="list-tag">${label}${t.id ? `<code>${esc(t.id)}</code>` : ""}</span>`
+      : `<button class="list-tag" data-action="filterTag:${index}-${k}" aria-pressed="${activeTags.has(tagKey(t))}" title="${esc(t.id || t.name)}" aria-label="筛选标签 ${esc(t.name)}">${label}</button>`;
+  });
+  const stats = [
+    p.fav && '<span class="marked">★ 已收藏</span>',
+    p.wrong && '<span class="wrong">错题</span>',
+    p.note?.trim() && "有笔记",
+    p.n ? `已做 ${esc(p.n)} 次 · 错 ${esc(p.misses || 0)} 次` : "未做",
+  ].filter(Boolean);
+  return `<div class="question-info">
+    <div class="question-head"><span class="kind-label">${questionType(q)}</span>
+      ${detail ? "" : btn("detail:" + index, stemPreview(q), "open-question")}
+      ${scoreTag(q)}</div>
+    ${tags.length ? `<div class="list-tags">${tags.join("")}</div>` : ""}
+    <div class="question-meta"><span class="question-source">${source.map(esc).join(" · ")}</span>
+      <span class="question-stats">${stats.join(" ")}</span></div>
+    ${!detail && view === "notes" ? `<small class="ellipsis">${esc(p.note)}</small>` : ""}
+  </div>`;
+}
+const normalizeSearch = (s) => String(s).normalize("NFKC").toLowerCase().trim();
+const searchIndex = new WeakMap();
+function searchable(q) {
+  if (!searchIndex.has(q)) {
+    const kind = questionType(q);
+    searchIndex.set(q, normalizeSearch([
+      q.stem, q.section, q.id, q.paper, kind.endsWith("题") ? kind : kind + "题", q.type,
+      kind === "单选" || kind === "多选" ? kind.slice(0, 1) + "项选择题 选择题" : "",
+      ...tagsFor(q).flatMap(t => [t.name, t.id, t.type, topicLabels[t.type]]),
+    ].join(" ")));
+  }
+  return searchIndex.get(q);
+}
+function listSearch() {
+  const terms = normalizeSearch(query).split(/\s+/).filter(Boolean);
+  // Filter paper variants first so a matching later edition is not lost.
+  return items().filter(q => {
+    if (view !== "banks" && !inScope(q, view)) return false;
+    if (!terms.length) return true;
+    const p = progress(q);
+    const text = searchable(q) + " " + level(q) + "分 " + normalizeSearch(p.note || "")
+      + (p.fav ? " 已收藏" : "") + (p.wrong ? " 错题" : "") + (p.n ? " 已做" : " 未做");
+    return terms.every(term => text.includes(term));
+  });
+}
+function listMatches(pool = listSearch()) {
+  return activeTags.size
+    ? pool.filter(q => matchesTags(q, "", activeTags, tagMode === "all"))
+    : pool;
+}
 function results() {
-  const qs = subset(view).filter((q) =>
-    (
-      q.stem +
-      q.section +
-      q.id +
-      q.topic +
-      (q.paper || "") +
-      (view === "notes" ? progress(q).note : "")
-    ).includes(query),
-  );
-  const order = $("#sort").value;
-  if (order !== "orig")
-    qs.sort((a, b) => (level(a) - level(b)) * (order === "asc" ? 1 : -1));
-  $("#results").innerHTML =
-    qs
-      .slice(page * 20, page * 20 + 20)
-      .map((q) =>
-        btn(
-          "detail:" + positions.get(q),
-          `<span class="ellipsis">${state.byPaper && q.paper ? `<small>${esc(q.paper)}</small><br>` : ""}${esc(q.stem)}${view === "notes" ? `<br><small>${esc(progress(q).note)}</small>` : ""}</span>${scoreTag(q)}`,
-        ),
-      )
-      .join("") || "<small>暂无题目</small>";
-  $("#results").innerHTML +=
+  const base = listSearch();
+  $("#libraryTags").sync(base);
+  const pool = listMatches(base), qs = state.byPaper ? pool : unique(pool);
+  if (libraryOrder !== "orig")
+    qs.sort((a, b) => (level(a) - level(b)) * (libraryOrder === "asc" ? 1 : -1));
+  page = Math.min(page, Math.max(0, Math.ceil(qs.length / 20) - 1));
+  const filtered = activeTags.size || query.trim();
+  for (const b of main.querySelectorAll(".list-actions button")) b.disabled = !qs.length;
+  $("#listSummary").innerHTML = `<div class="row wrap">
+    ${activeTags.size > 1 ? `<small>${tagMode === "all" ? "同时匹配" : "匹配任一"}</small>` : ""}
+    ${[...activeTags.values()].map((name, k) => btn("clearTag:" + k, esc(name) + " ×", "on compact")).join("")}
+    <small role="status">${filtered ? "匹配 " + qs.length + " 题 · 练习和组卷使用筛选结果" : "搜索多个关键词时用空格分隔"}</small></div>
+    ${filtered ? btn("clearSearch", "清空筛选", "compact flat") : ""}`;
+  $("#results").innerHTML = (qs.slice(page * 20, page * 20 + 20).map(q => questionInfo(q)).join("") ||
+    `<small class="empty-list">${filtered ? "没有匹配的题目，请尝试其他关键词。" : "暂无题目"}</small>`) +
     `<div class="split">${page ? btn("back", "上一页") : ""}<small>共 ${qs.length} 题</small>${qs.length > (page + 1) * 20 ? btn("more", "下一页") : ""}</div>`;
 }
 async function act(action) {
@@ -796,20 +951,38 @@ async function act(action) {
   }
   if (a === "range") return setup("random", "", "all", ranges[x]);
   if (a === "setup") return setup(x);
-  if (a === "practice")
-    return setup(
-      view === "notes" && state.settings.noteReview ? "recite" : "book",
-      "",
-      view === "banks" ? "all" : view,
-    );
+  if (a === "filterTag" || a === "clearTag" || a === "clearSearch") {
+    if (a === "filterTag") {
+      const [index, k] = x.split("-").map(Number);
+      const tag = tagsFor(items()[index])[k];
+      const key = tagKey(tag);
+      if (activeTags.has(key)) activeTags.delete(key);
+      else activeTags.set(key, tag.name);
+    } else if (a === "clearTag") {
+      activeTags.delete([...activeTags.keys()][Number(x)]);
+    } else {
+      activeTags.clear();
+      query = $("#query").value = "";
+      $("#listTagQuery").value = "";
+      $("#listTagQuery").dispatchEvent(new Event("input"));
+      tagMode = $("#listTagMatch").value = "any";
+    }
+    page = 0;
+    results();
+    $(".searchbar").scrollIntoView({block:"nearest"});
+    return;
+  }
+  if (a === "practice" || a === "listExam") {
+    const mode = a === "listExam" ? "exam"
+      : view === "notes" && state.settings.noteReview ? "recite" : "book";
+    return setup(mode, "", view === "banks" ? "all" : view, undefined, false, true);
+  }
   if (a === "section")
     return setup("book", sections()[x], "all", [800, 4000], true);
 
   if (a === "currentPDF" && !solo) {
-    popup(
-      `导出本卷 · ${r.ids.length} 题`,
-      pdfControls(deferred(r) && !r.finished),
-    );
+    if (deferred(r) && !r.finished) return toast("交卷后可导出本卷");
+    popup(`导出本卷 · ${r.ids.length} 题`, pdfControls());
     bindPDF(() => r.ids);
     return;
   }
@@ -836,7 +1009,7 @@ async function act(action) {
     const item = items()[x];
     return popup(
       esc(item.section),
-      `<div class="stack">${item.material ? `<div class="text note">${rich(item.material)}</div>` : ""}<div class="text">${rich(item.stem)}</div>${item.options.map((o, i) => `<div class="text">${"ABCDEFGH"[i]}. ${rich(o)}</div>`).join("")}<details><summary>查看答案与解析</summary><div class="text">${esc(item.answer)}\n${rich(item.explanation)}</div></details>${view === "notes" ? `<label>我的笔记<textarea id="detailNote" maxlength="2000" rows="4">${esc(progress(item).note)}</textarea></label>` : ""}${scoreInput("rating", "难度分 · 800–4000", level(item))}${btn("update:" + x, view === "notes" ? "保存笔记和难度" : "保存难度", "primary")}</div>`,
+      `<div class="stack">${questionInfo(item, true)}${item.material ? `<div class="text note">${rich(item.material)}</div>` : ""}<div class="text">${rich(item.stem)}</div>${(item.options || []).map((o, i) => `<div class="text">${"ABCDEFGH"[i]}. ${rich(o)}</div>`).join("")}<details><summary>查看答案与解析</summary><div class="text">${esc(item.answer)}\n${rich(item.explanation)}</div></details>${view === "notes" ? `<label>我的笔记<textarea id="detailNote" maxlength="2000" rows="4">${esc(progress(item).note)}</textarea></label>` : ""}${scoreInput("rating", "难度分 · 800–4000", level(item))}${btn("update:" + x, view === "notes" ? "保存笔记和难度" : "保存难度", "primary")}</div>`,
     );
   }
   if (a === "rate")
@@ -859,6 +1032,13 @@ async function act(action) {
     const p = (state.data[q.id] ??= {});
     p.fav = !p.fav;
   }
+  if (a === "assess") {
+    if (isReading(r) || (!r.finished && deferred(r)) || !awaitingGrade(r, r.pos)) return;
+    const correct = x === "yes";
+    (r.self ??= {})[r.pos] = correct;
+    record(q, pick, correct);
+    if (r.finished) syncCount(false);
+  }
   if (a === "pick") {
     if (r.finished || isReading(r) || r.done[r.pos]) return;
     if (r.cuts?.[r.pos]) r.cuts[r.pos] = r.cuts[r.pos].replace(x, "");
@@ -872,7 +1052,7 @@ async function act(action) {
       return confirmAnswer(r, q, x);
   }
   if (a === "check") {
-    if (!pick) return toast("请先选择答案");
+    if (!pick) return toast(q.options?.length ? "请先选择答案" : "请先填写答案");
     return confirmAnswer(r, q, pick);
   }
   if (a === "card") return answerCard(r);
@@ -897,10 +1077,13 @@ async function act(action) {
   render("run");
 }
 document.addEventListener("click", (e) => {
-  if (e.target.tagName === "IMG" && !e.target.closest(".edit,.brand")) {
+  const zoom = e.target.closest(".zoom-option");
+  const preview = zoom ? zoom.parentElement.querySelector("img") :
+    e.target.tagName === "IMG" && !e.target.closest(".edit,.brand,.diagram-option") && e.target;
+  if (preview) {
     popup(
       "查看图片",
-      `<img style="width:100%;background:white" src="${esc(e.target.src)}">`,
+      `<img style="width:100%;background:white" src="${esc(preview.src)}">`,
     );
     return;
   }
@@ -909,6 +1092,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "sort") {
+    libraryOrder = e.target.value;
     page = 0;
     results();
   }
@@ -916,6 +1100,12 @@ document.addEventListener("change", (e) => {
     load(e.target.value).catch((e) => toast(e.message));
 });
 document.addEventListener("input", (e) => {
+  if (e.target.classList.contains("written")) {
+    const r = current();
+    if (r.finished || r.done[r.pos] || isReading(r)) return;
+    r.picks[r.pos] = writtenValue(main.querySelectorAll(".written"));
+    save();
+  }
   if (e.target.id === "query") {
     query = e.target.value;
     page = 0;

@@ -42,7 +42,7 @@ async function openImport() {
  <button id="readLink" class="primary">一键导入</button>
  </div>
  <div id="localForm" class="stack" hidden>
- <label>知晴 JSON 或行测 ZIP<input type="file" id="file" accept=".json,.zip"></label>
+ <label>知晴 JSON 或图文 ZIP（含行测）<input type="file" id="file" accept=".json,.zip"></label>
  <small>支持知晴转换版和 ERRRC/xingcezhenti 原版压缩包，无需解压。同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
  ${btn("install", "确认导入", "primary")}
  </div>

@@ -21,17 +21,22 @@ type Bank struct {
 	Questions []Question `json:"questions"`
 }
 type Question struct {
-	ID          string   `json:"id"`
-	Section     string   `json:"section"`
-	Rating      int      `json:"rating"`
-	Level       int      `json:"level,omitempty"` // Read old JSON banks only.
-	Stem        string   `json:"stem"`
-	Options     []string `json:"options"`
-	Answer      string   `json:"answer"`
-	Explanation string   `json:"explanation"`
-	Material    string   `json:"material,omitempty"`
-	Paper       string   `json:"paper,omitempty"`
-	Topic       string   `json:"topic,omitempty"`
+	ID          string         `json:"id"`
+	Section     string         `json:"section"`
+	Rating      int            `json:"rating"`
+	Level       int            `json:"level,omitempty"` // Read old JSON banks only.
+	Stem        string         `json:"stem"`
+	Type        string         `json:"type,omitempty"`
+	Tags        []KnowledgeTag `json:"tags,omitempty"`
+	Blanks      [][]string     `json:"blanks,omitempty"`
+	Options     []string       `json:"options,omitempty"`
+	Answer      string         `json:"answer"`
+	Explanation string         `json:"explanation"`
+	Material    string         `json:"material,omitempty"`
+	Paper       string         `json:"paper,omitempty"`
+	Topic       string         `json:"topic,omitempty"`
+	TopicID     string         `json:"topicId,omitempty"`
+	TopicType   string         `json:"topicType,omitempty"`
 }
 
 const personal = "errrc-xingce"
@@ -46,28 +51,23 @@ func (b Bank) validate() error {
 	}
 	seen := map[string]bool{}
 	ratings := map[string]int{}
+	topics := map[string][2]string{}
 	for i, q := range b.Questions {
 		k := q.ID + "\n" + q.Paper
-		if seen[k] || !key.MatchString(q.ID) || q.ID == "constructor" || strings.TrimSpace(q.Section) == "" || strings.TrimSpace(q.Stem) == "" || !validRating(q.Rating) || q.Level != 0 || len(q.Options) < 2 || len(q.Options) > 8 || q.Answer == "" {
+		if seen[k] || !key.MatchString(q.ID) || q.ID == "constructor" || strings.TrimSpace(q.Section) == "" || strings.TrimSpace(q.Stem) == "" || !validRating(q.Rating) || q.Level != 0 {
 			return fmt.Errorf("第 %d 题字段无效或编号重复 (%s)", i+1, q.ID)
 		}
 		if r, ok := ratings[q.ID]; ok && r != q.Rating {
 			return fmt.Errorf("题号 %s 跨卷难度分不一致", q.ID)
 		}
 		ratings[q.ID] = q.Rating
+		if err := q.validateTags(topics); err != nil {
+			return fmt.Errorf("第 %d 题: %w", i+1, err)
+		}
+		if err := q.validateResponse(); err != nil {
+			return fmt.Errorf("第 %d 题: %w", i+1, err)
+		}
 		seen[k] = true
-		last := '@'
-		for _, c := range q.Answer {
-			if c <= last || int(c-'A') >= len(q.Options) {
-				return fmt.Errorf("第 %d 题答案须为升序选项字母", i+1)
-			}
-			last = c
-		}
-		for _, o := range q.Options {
-			if strings.TrimSpace(o) == "" {
-				return fmt.Errorf("第 %d 题有空选项", i+1)
-			}
-		}
 	}
 	return nil
 }
@@ -113,6 +113,9 @@ func decode(data []byte) (Bank, Assets, error) {
 	}
 	if b.ID == personal || strings.Contains(strings.ToLower(b.Source), "errrc") {
 		return b, nil, errors.New("请导入包含配图与许可的行测题库 ZIP")
+	}
+	if names, err := pictureNames(b); err != nil || len(names) > 0 {
+		return b, nil, errors.New("带图题库请导入包含 images、bank.json 与 LICENSE 的 ZIP")
 	}
 	upgradeQuestions(&b, nil)
 	return b, nil, b.validate()

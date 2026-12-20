@@ -22,7 +22,7 @@ type pdfRequest struct {
 
 func (s store) booklet(id string, req pdfRequest) ([]byte, error) {
 	style, ok := styles[req.Layout]
-	if !ok || len(req.IDs) == 0 || (req.Part != "questions" && req.Part != "answers" && req.Part != "both") {
+	if !ok || len(req.IDs) == 0 || (req.Part != "combined" && req.Part != "answers" && req.Part != "both") {
 		return nil, errors.New("请检查题目与导出格式")
 	}
 	var raw, state []byte
@@ -53,19 +53,22 @@ func (s store) booklet(id string, req pdfRequest) ([]byte, error) {
 	book := workbook{sheetStyle: style, title: b.Title, origin: fmt.Sprintf("练习资料  ·  共 %d 题", len(qs)), personal: id == personal}
 	book.lookup = func(name string) ([]byte, error) {
 		var data []byte
-		err := s.QueryRow("SELECT body FROM assets WHERE name=?", name).Scan(&data)
+		err := s.QueryRow("SELECT body FROM assets WHERE name=?", assetKey(id, name)).Scan(&data)
 		return data, err
 	}
 	if err := book.plan(qs, req.Explain); err != nil {
 		return nil, err
 	}
-	if req.Part != "both" {
-		return book.render(req.Part == "answers")
+	switch req.Part {
+	case "combined":
+		return book.render(&book.questions, &book.answers)
+	case "answers":
+		return book.render(&book.answers)
 	}
 	var buf bytes.Buffer
 	archive := zip.NewWriter(&buf)
-	for _, kind := range []string{"题目", "答案"} {
-		data, err := book.render(kind == "答案")
+	for _, v := range []*volume{&book.questions, &book.answers} {
+		data, err := book.render(v)
 		if err != nil {
 			return nil, err
 		}
@@ -75,7 +78,7 @@ func (s store) booklet(id string, req pdfRequest) ([]byte, error) {
 			}
 			return r
 		}, short(b.Title, 36))
-		w, err := archive.Create(fmt.Sprintf("【%s】%s · %s.pdf", style.name, title, kind))
+		w, err := archive.Create(fmt.Sprintf("【%s】%s · %s.pdf", style.name, title, v.label))
 		if err != nil {
 			return nil, err
 		}
@@ -127,6 +130,9 @@ func (s store) pdfHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "无效的导出请求", 400)
 		return
 	}
+	if req.Part == "" {
+		req.Part = "combined"
+	}
 	id := r.PathValue("id")
 	if !slug.MatchString(id) {
 		http.NotFound(w, r)
@@ -142,7 +148,7 @@ func (s store) pdfHandler(w http.ResponseWriter, r *http.Request) {
 		typ, ext = "application/zip", ".zip"
 	}
 	if req.Save {
-		name := fmt.Sprintf("【%s】%s-%s-*%s", styles[req.Layout].name, id, map[string]string{"answers": "答案", "questions": "题目", "both": "题目与答案"}[req.Part], ext)
+		name := fmt.Sprintf("【%s】%s-%s-*%s", styles[req.Layout].name, id, map[string]string{"answers": "答案含原题", "combined": "题目与答案", "both": "双册"}[req.Part], ext)
 		path, err := saveBooklet(name, data)
 		if err != nil {
 			http.Error(w, err.Error(), 500)

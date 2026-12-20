@@ -91,7 +91,41 @@ def live_switch():
     click("home")
     print("Live modes, answer preservation, reload, single grading, responsive layout and exam lock OK")
 
+def test_heatmap():
+    page.wait_for_selector(".heat-day")
+    assert page.evaluate("""() => {
+        const chart = document.createElement('div');
+        chart.innerHTML=practiceHeatmap(new Date(2024,2,1,12));
+        const days=[...chart.querySelectorAll(".heat-day")].map(el=>el.dataset.date);
+        return days.at(-1)==="2024-03-01" && days.at(-2)==="2024-02-29" &&
+            new Set(days).size===96 && days.includes("2023-12-31");
+    }""")
+    today = page.evaluate("dateKey()")
+    expect(page.locator('.heat-day[aria-current="date"]')).to_have_attribute("data-date",today)
+    page.evaluate("""() => {
+        state.days={};
+        trackAnswer(items()[0]); trackAnswer(items()[0]); trackAnswer(items()[1]);
+        render('home');
+    }""")
+    expect(page.locator("#heatReadout")).to_contain_text("2 题")
+    expect(page.locator(".heat-day").last).to_have_attribute("data-heat","1")
+    page.locator(".heat-day").last.press("ArrowLeft")
+    expect(page.locator("#heatReadout")).to_contain_text("0 题")
+    click("month")
+    page.click("#thisMonth")
+    expect(page.locator("#monthTotal")).to_have_text("练习 1 天 · 共 2 题")
+    expect(page.locator("#nextMonth")).to_be_disabled()
+    expect(page.locator("#monthGrid [aria-current=date]")).to_contain_text("2 题")
+    page.click("#prevMonth")
+    expect(page.locator("#monthTotal")).to_have_text("练习 0 天 · 共 0 题")
+    page.click("#nextMonth")
+    expect(page.locator("#monthTotal")).to_have_text("练习 1 天 · 共 2 题")
+    click("close")
+    page.evaluate("state.days={};state.data=Object.create(null);render('home')")
+
+
 def practice():
+    test_heatmap()
     begin("batch", 2)
     click("pick:A")
     click("next")
