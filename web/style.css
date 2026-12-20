@@ -1680,24 +1680,137 @@ body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inse
   margin: 0 0 10px;
   padding: 9px;
 }
+dialog:has(#bankCards) {
+  width: min(1040px, 95vw);
+  padding: clamp(16px, 2.4vw, 30px);
+  border-radius: 20px;
+}
+#shelfCount {
+  margin-left: 6px;
+  letter-spacing: 0;
+}
+.shelf-actions {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.shelf-actions input { flex: 1; padding-block: 8px; }
+.shelf-actions .primary { width: auto; margin: 0; padding: 8px 18px; }
+#bankCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+#bankCards > p { grid-column: 1/-1; text-align: center; padding: 32px 0; }
 .shelf-card {
   display: grid;
-  text-align: left;
   grid-template-columns: minmax(0, 1fr);
-  justify-content: stretch;
-  gap: 7px;
-  padding: 15px;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  grid-template-rows: auto auto 1fr auto auto auto;
+  align-items: start;
+  gap: 0;
+  padding: 0 0 18px;
+  overflow: hidden;
+  text-align: left;
+  border-color: var(--line);
+  border-radius: 15px;
+  color: var(--fg);
   font-size: 15px;
+  font-weight: 400;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
 }
-.shelf-card .split {
+.shelf-card[aria-current="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.shelf-card:hover:enabled {
+  color: var(--fg);
+  box-shadow: 0 5px 14px #183f2c16;
+}
+.shelf-card > :not(.shelf-cover) { margin-inline: 18px; }
+.shelf-cover { position: relative; display: block; }
+.shelf-art { width: 100%; height: auto; display: block; }
+.shelf-current {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: white;
+  background: #234d3e;
+  border-radius: 8px;
+  padding: 3px 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.shelf-name, .shelf-progress, .shelf-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
+}
+.shelf-name { font-size: 20px; font-weight: 700; line-height: 1.4; margin-top: 17px; }
+.shelf-name svg { color: var(--accent); }
+.shelf-subjects {
+  text-wrap: balance;
+  color: var(--muted);
+  margin-block: 9px 17px;
+  gap: 1px 0;
+  line-height: 1.65;
+}
+.shelf-subjects span { display: inline-block; }
+.shelf-subjects span:not(:last-child)::after {
+  content: "·";
+  padding-inline: 0.38em;
+}
+.shelf-meta, .shelf-progress {
   flex-wrap: wrap;
-  gap: 4px 12px;
+  font-size: 14px;
+  color: var(--muted);
 }
-.shelf-card b {
-  font-size: 18px;
+.shelf-meta { padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+.shelf-meta b { font-size: 18px; color: var(--fg); }
+.shelf-progress { margin-block: 12px 6px; }
+.shelf-progress b { color: var(--accent); }
+.shelf-card .bar { display: block; }
+@media (min-width: 760px) {
+  dialog[data-shelf-size="1"]:has(#bankCards) { max-width: 450px; }
+  dialog[data-shelf-size="2"]:has(#bankCards) { max-width: 740px; }
+  [data-shelf-size="1"] #bankCards { grid-template-columns: minmax(0, 1fr); }
+  [data-shelf-size="2"] #bankCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.shelf-card .bar {
-  display: block;
+@media (min-width: 760px) and (max-width: 940px) {
+  #bankCards { gap: 10px; }
+  .shelf-card > :not(.shelf-cover) { margin-inline: 12px; }
+  .shelf-meta { align-items: flex-start; flex-direction: column; font-size: 14px; }
+  .shelf-meta b { font-size: 16px; }
+  .shelf-name { font-size: 18px; }
+}
+@media (max-width: 759px) {
+  dialog:has(#bankCards) { padding: 13px; max-height: 95dvh; }
+  dialog:has(#bankCards) > .split, .shelf-actions { margin-bottom: 10px; }
+  .shelf-actions { gap: 8px; }
+  .shelf-actions input { padding: 7px 9px; }
+  .shelf-actions .primary { padding: 7px 10px; font-size: 14px; gap: 4px; }
+  #bankCards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .shelf-card {
+    grid-template-columns: 78px minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto auto;
+    padding-bottom: 12px;
+  }
+  .shelf-card > :not(.shelf-cover) { margin-inline: 12px; }
+  .shelf-cover { grid-row: 1/3; height: 100%; padding: 12px 0 7px 12px; }
+  .shelf-art { height: 100%; border-radius: 9px; min-height: 66px; }
+  .shelf-art .scene-1 { transform: translateX(-56px); }
+  .shelf-art .scene-2 { transform: translateX(72px); }
+  .shelf-current {
+    top: auto; bottom: 7px; right: 0;
+    font-size: 12px; text-align: center; padding: 1px;
+    border-radius: 0 0 8px 8px;
+  }
+  .shelf-name { margin-top: 12px; font-size: 17px; }
+  .shelf-name svg { width: 17px; }
+  .shelf-subjects { margin-block: 4px 7px; font-size: 14px; line-height: 1.5; }
+  .shelf-meta, .shelf-progress, .shelf-card .bar { grid-column: 1/-1; }
+  .shelf-meta { border: 0; padding: 0; }
+  .shelf-meta b { font-size: 16px; }
+  .shelf-progress { margin-block: 3px 4px; }
 }

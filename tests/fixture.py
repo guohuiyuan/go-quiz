@@ -5,6 +5,7 @@ import subprocess
 
 def seed_test(args, root):
     for key, title, scores in (
+        ("third", "初中语数英精选", [950, 1050]),
         ("other", "多选测试", [1000, 1100, 1230]),
         ("fixture", "临时测试", [880] + [1300] * 9 + [1800, 2180]),
     ):

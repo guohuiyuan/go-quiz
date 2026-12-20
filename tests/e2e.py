@@ -159,13 +159,31 @@ def test_server(url):
     assert page.locator(".portrait").evaluate("e=>e.naturalWidth") > 800
     test_quiz()
     click("shelf")
-    expect(page.locator(".shelf-card")).to_have_count(2)
+    cards = page.locator(".shelf-card")
+    expect(cards).to_have_count(3)
+    titles = page.locator(".shelf-name").all_text_contents()
+    expect(page.locator('.shelf-card[aria-current="true"]')).to_contain_text("临时测试")
+    viewport = page.viewport_size
+    for width in (1180, 768, 390, 320):
+        page.set_viewport_size({"width": width, "height": 800})
+        positions = cards.evaluate_all(
+            "els => els.map(e => [e.offsetTop, e.offsetLeft, e.scrollWidth <= e.clientWidth])"
+        )
+        assert all(fits for _, _, fits in positions)
+        assert len({x for y, x, _ in positions}) == (3 if width >= 760 else 1)
+        assert len({y for y, x, _ in positions}) == (1 if width >= 760 else 3)
+    page.set_viewport_size(viewport)
     page.fill("#findBank", "空结果")
     expect(page.locator("#bankCards")).to_contain_text("没有匹配")
     page.fill("#findBank", "代数 多选")
     expect(page.locator(".shelf-card")).to_have_count(1)
     click("chooseBank:other")
     expect(page.locator(".hero")).to_contain_text("多选测试")
+    click("shelf")
+    expect(cards).to_have_count(3)
+    expect(page.locator('.shelf-card[aria-current="true"]')).to_contain_text("多选测试")
+    assert page.locator(".shelf-name").all_text_contents() == titles
+    click("close")
     page.select_option("#switch", "fixture")
     expect(page.locator(".hero")).to_contain_text("临时测试")
     page.select_option("#switch", "other")
