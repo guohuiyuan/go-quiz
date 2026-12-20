@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Only local and branch builds may produce an unsigned APK.
+if [[ ${GITHUB_REF_TYPE:-} == tag || -n ${ANDROID_KEYSTORE_BASE64:-} || -n ${ANDROID_KEYSTORE_PASSWORD:-} ]]; then
+  if [[ -z ${ANDROID_KEYSTORE_BASE64:-} || -z ${ANDROID_KEYSTORE_PASSWORD:-} ]]; then
+    echo "Android signing requires both ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD." >&2
+    exit 1
+  fi
+fi
+
 sdk=$ANDROID_HOME
 tools="$sdk/build-tools/35.0.0"
 jar="$sdk/platforms/android-35/android.jar"
@@ -24,7 +32,7 @@ if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
   if [[ -n "${ANDROID_KEY_ALIAS:-}" ]]; then args+=(--ks-key-alias "$ANDROID_KEY_ALIAS"); fi
   if [[ -n "${ANDROID_KEY_PASSWORD:-}" ]]; then args+=(--key-pass env:ANDROID_KEY_PASSWORD); fi
   "$tools/apksigner" sign --ks "$tmp/key" --ks-pass env:ANDROID_KEYSTORE_PASSWORD "${args[@]}" --out "$out" "$tmp/aligned.apk"
-  "$tools/apksigner" verify "$out"
+  "$tools/apksigner" verify --verbose --print-certs "$out"
   rm -f "$out.idsig"
 else
   out=release/go-quiz-android-arm64-unsigned.apk

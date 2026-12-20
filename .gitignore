@@ -8,3 +8,9 @@
 *.log
 .DS_Store
 __pycache__/
+
+# Android signing material
+*.p12
+*.jks
+*.keystore
+*.dpapi

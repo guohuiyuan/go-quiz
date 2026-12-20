@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-在 [GitHub Actions](https://github.com/guohuiyuan/go-quiz/actions/workflows/release.yml) 的成功构建中下载对应平台的产物。Windows 需要 WebView2 Runtime。macOS 和 Linux 解压后可用 `chmod +x go-quiz` 赋予执行权限，二进制未签名。移动端用系统 WebView 连接进程内的 Go 服务和 SQLite。带 unsigned 的 APK 和 IPA 需自行签名后安装。移动端保存 PDF、下载 ZIP 推荐使用电脑。
+在 [GitHub Actions](https://github.com/guohuiyuan/go-quiz/actions/workflows/release.yml) 的成功构建中下载对应平台的产物。Windows 需要 WebView2 Runtime。macOS 和 Linux 解压后可用 `chmod +x go-quiz` 赋予执行权限，二进制未签名。移动端用系统 WebView 连接进程内的 Go 服务和 SQLite。正式版 Android ARM64 APK 已签名，可直接安装。标有 unsigned 的 iOS IPA 需自行签名。移动端保存 PDF、下载 ZIP 推荐使用电脑。
 
 点击首页左侧头像，可以设置本机昵称和头像（PNG、JPEG 或 WebP，最大 3 MiB）。头像、昵称和作答记录不会进入导出作品。
 
@@ -188,7 +188,8 @@ python scripts/pack.py dist/errrc-xingce
 
 - `desktop` 提供 Windows x64 ZIP、Linux x64 压缩包、DEB、RPM、AppImage，以及 macOS Intel 和 Apple 芯片版 DMG、PKG、压缩包。Linux 需要 GTK3 和 WebKitGTK 4.1。
 - `cli` 包含 Linux、Windows、macOS 的命令行与网页服务。Linux 另有 32 位及 ARM 版本。
-- Android ARM64 默认生成 unsigned APK。标签构建支持仓库密钥 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`，可另设 `ANDROID_KEY_PASSWORD` 和变量 `ANDROID_KEY_ALIAS`。
+- Android ARM64 标签发布自动签名并验证 APK。须配置仓库密钥 `ANDROID_KEYSTORE_BASE64` 和 `ANDROID_KEYSTORE_PASSWORD`，可另设 `ANDROID_KEY_PASSWORD` 和变量 `ANDROID_KEY_ALIAS`。缺少签名配置时标签发布会失败。本地及分支试构建可生成未签名 APK。
+- 知晴官方 Android 应用包名为 `com.guohuiyuan.goquiz`，自 v1.0.0 起签名证书 SHA-256 指纹为 `0ba714dbb5de01581f11d1e072938e4507ae0247c933593ffb31fc3d0ac1025e`。用 `apksigner verify --print-certs go-quiz-android-arm64.apk` 可核对证书。后续更新沿用同一签名密钥。
 - iOS ARM64 默认生成 unsigned IPA。要追加签名版，配置变量 `IOS_APP_ID` 和密钥 `IOS_CERTIFICATE_P12_BASE64`、`IOS_CERTIFICATE_PASSWORD`、`IOS_PROVISION_PROFILE_BASE64`，使用匹配的显式 App ID。
 - 主分支与 PR 检查模块、Go、前端和浏览器测试。`nightly.yml` 构建各平台可执行文件，`ios.yml` 单独检查 IPA。`pull-policy.yml` 沿用上游标题规则，含 `.go` 的 PR 会被关闭。
 - Docker 并行构建 linux/amd64 与 linux/arm64。只有配置 `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 才推送 Docker Hub。镜像默认空库，启动后导入题库。服务没有用户认证，只绑定本机端口使用，勿暴露到公网。

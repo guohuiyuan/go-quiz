@@ -101,6 +101,12 @@ jobs:
         working-directory: release
         run: |
           set -euo pipefail
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            test -s go-quiz-android-arm64.apk
+            test ! -e go-quiz-android-arm64-unsigned.apk
+            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+            "$signer" verify --verbose --print-certs go-quiz-android-arm64.apk
+          fi
           for f in *.tar.gz; do tar -tzf "$f" >/dev/null; done
           for f in *.zip *.apk *.ipa; do unzip -tq "$f"; done
           for ext in deb rpm AppImage dmg pkg; do ls *."$ext"; done
@@ -123,6 +129,6 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           body: |
-            知晴 · [在线刷行测](https://guohuiyuan.github.io/go-quiz-banks/)
-            桌面端选 desktop，命令行选 cli。unsigned 移动包需签名后安装。
+            知晴 · [在线刷题](https://guohuiyuan.github.io/go-quiz-banks/)
+            桌面端选 desktop，命令行选 cli。Android ARM64 的 APK 已签名，可直接安装。unsigned IPA 需自行签名。
             发行包不含题目。首次使用点「导入 → 链接导入」，粘贴 https://github.com/guohuiyuan/go-quiz-banks 即可。升级保留本地题库与进度。
