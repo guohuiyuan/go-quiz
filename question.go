@@ -78,7 +78,7 @@ func (q Question) validateResponse() error {
 	switch q.Type {
 	case "", "single", "multiple", "boolean":
 		n := len(q.Options)
-		if n < 2 || n > 8 || q.Type == "boolean" && n != 2 {
+		if n < 2 || n > 26 || q.Type == "boolean" && n != 2 {
 			return errors.New("选项数量无效")
 		}
 		if (q.Type == "boolean" || q.Type == "single") && len(q.Answer) != 1 || q.Type == "multiple" && len(q.Answer) < 2 {

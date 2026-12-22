@@ -35,11 +35,17 @@ func archiveName(id, name string) string {
 	return name
 }
 
-// Visit only the images referenced by the bank, never unrelated files or user data.
-func pictureNames(b Bank) ([]string, error) {
+// Visit only the media referenced by the bank, never unrelated files or user data.
+func mediaNames(b Bank) ([]string, error) {
 	seen := make(map[string]bool)
 	var names []string
 	for _, q := range b.Questions {
+		for _, track := range q.Audio {
+			if !seen[track] {
+				names = append(names, track)
+				seen[track] = true
+			}
+		}
 		fields := []string{q.Material, q.Stem, q.Explanation}
 		for _, text := range append(fields, q.Options...) {
 			tokens := imageToken.FindAllString(text, -1)
@@ -84,12 +90,12 @@ func readConverted(dir *zip.Reader) (Bank, Assets, error) {
 	if err = b.validate(); err != nil {
 		return b, nil, err
 	}
-	names, err := pictureNames(b)
+	names, err := mediaNames(b)
 	if err != nil {
 		return b, nil, err
 	}
 	if b.ID != personal && len(names) == 0 {
-		return b, nil, errors.New("图文 ZIP 未引用图片，请使用纯文字 JSON")
+		return b, nil, errors.New("媒体 ZIP 未引用图片或音频，请使用纯文字 JSON")
 	}
 	expected := map[string]bool{"bank.json": true, "LICENSE": true}
 	for _, name := range names {
@@ -102,13 +108,20 @@ func readConverted(dir *zip.Reader) (Bank, Assets, error) {
 		delete(expected, entry.Name)
 	}
 	if len(expected) != 0 {
-		return b, nil, errors.New("图文题库缺少配图")
+		return b, nil, errors.New("题库缺少图片或音频")
 	}
 	assets := Assets{}
 	for _, name := range names {
 		data, err := fs.ReadFile(dir, archiveName(b.ID, name))
 		if err != nil {
 			return b, nil, err
+		}
+		if trackPath.MatchString(name) {
+			if audioType(name, data) == "" {
+				return b, nil, fmt.Errorf("音频格式或内容无效 %s", name)
+			}
+			assets[name] = data
+			continue
 		}
 		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil {
@@ -189,7 +202,7 @@ const miniImageFiles = miniFileBudget - 5 // bank, HTML, practice, CSS, logo
 
 func (s store) writePictures(z *zip.Writer, p *appBank, target string) error {
 	archive := target == "bank"
-	names, err := pictureNames(p.Bank)
+	names, err := mediaNames(p.Bank)
 	if err != nil {
 		return err
 	}
@@ -217,7 +230,11 @@ func (s store) writePictures(z *zip.Writer, p *appBank, target string) error {
 			return fmt.Errorf("配图 %s: %w", name, err)
 		}
 		filename := archiveName(p.ID, name)
-		if !archive {
+		if trackPath.MatchString(name) {
+			if target == "douyin" || mini {
+				return errors.New("听力题请导出知晴题库或网页 ZIP，当前轻量端不支持音频")
+			}
+		} else if !archive {
 			cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 			if err != nil {
 				return err

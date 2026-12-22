@@ -6,11 +6,30 @@ import (
 	webview "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
 	"log"
+	"os"
 	"runtime"
 	"unsafe"
 )
 
-func init() { runtime.LockOSThread() }
+func init() {
+	runtime.LockOSThread()
+	reportListeningTemplate = func(filename string, err error) {
+		// Explorer launches the GUI executable without a console.
+		if _, e := os.Stdout.Stat(); e == nil {
+			return
+		}
+		caption := "知晴 · 听力模板"
+		message := "已生成含录音的 Excel，请从第 4 行开始填题。\n\n" + filename
+		style := uint32(windows.MB_ICONINFORMATION)
+		if err != nil {
+			message = "生成听力模板失败。\n\n" + err.Error()
+			style = windows.MB_ICONERROR
+		}
+		body, _ := windows.UTF16PtrFromString(message)
+		title, _ := windows.UTF16PtrFromString(caption)
+		_, _ = windows.MessageBox(0, body, title, style)
+	}
+}
 
 // WebView2 window dimensions are physical pixels. Keep the original logical
 // size at higher display scales, leaving space for the taskbar on small screens.

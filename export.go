@@ -28,7 +28,7 @@ func (s store) buildPackage(id, target string, licensed bool) ([]byte, error) {
 	z := zip.NewWriter(&buf)
 	p := appBank{Bank: b}
 	if archive && id != personal {
-		if names, e := pictureNames(b); e != nil || len(names) == 0 {
+		if names, e := mediaNames(b); e != nil || len(names) == 0 {
 			return nil, errors.New("纯文字题库请用 JSON")
 		}
 	}

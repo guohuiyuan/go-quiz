@@ -99,7 +99,7 @@ function show() {
     });
   }
   (q.options || []).forEach((option, n) => {
-    const l = "ABCDEFGH"[n],
+    const l = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n],
       picked = !recite && selected.includes(l);
     const cls = revealed
       ? q.answer.includes(l)

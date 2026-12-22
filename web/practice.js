@@ -1,6 +1,6 @@
 "use strict";
 let autoAdvance;
-const letters = "ABCDEFGH";
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const darkPreference = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme(theme) {
   document.documentElement.classList.toggle(
@@ -53,6 +53,7 @@ function trackAnswer(q) {
   const p = (state.data[q.id] ??= {}),
     today = dateKey();
   p.ever = true;
+  p.updated=Date.now();
   if (p.day !== today) {
     state.days[today] = (state.days[today] || 0) + 1;
     p.day = today;
@@ -353,7 +354,7 @@ const runLabel = (r) =>
 function runClock(r) {
   if (r.finished) return;
   function tick() {
-    const t = Date.now();
+    const t = r.pausedAt || Date.now();
     if (r.end && r.end <= t) {
       modal.close();
       $("#scratchLayer")?.remove();
@@ -377,7 +378,7 @@ function optionOrder(r, q) {
   if (
     isReading(r) || !r.randomOptions ||
     order.length <= 2 ||
-    q.options.some((o) => /以上|上述|[A-H]项/.test(o))
+    q.options.some((o) => /以上|上述|[A-Z]项/.test(o))
   )
     return order;
   // Reproduce the same order across navigation, saved sessions and review.
@@ -462,7 +463,7 @@ const liveModes = [
   ["recite", "背诵模式", "先回忆，再手动显示答案"],
   ["study", "背题模式", "直接对照答案和解析"],
 ];
-const canSwitch = (r) => r && !r.finished && !r.pk && r.mode !== "exam" && !r.end;
+const canSwitch = (r) => r && !r.whole && !r.finished && !r.pk && r.mode !== "exam" && !r.end;
 const liveMode = (r) =>
   r.mode === "book" || r.mode === "random"
     ? (r.instant ?? state.settings.instant) ? "instant" : "book"
@@ -538,12 +539,24 @@ function preferences() {
  <label>考试倒计时<input type="date" id="deadline" value="${esc(s.date)}"></label></div>
  <div class="fields">${size("bodySize", "题目字号", 18)}${size("explainSize", "解析字号", 17)}</div>
  <div class="setting-grid">${visibleSwitches.map(([k, t, d]) => checkField(k, t, s[k] ?? d)).join("")}</div>
+ ${!run && !solo ? `<div class="creator-setting">${checkField("platformPackaging", "按平台打包", platformPackaging)}<small>在所有题库显示平台打包和作品导出入口</small></div>` : ""}
  <small>${run ? "保存后继续当前题。模拟考试、背诵和背题保留原选项顺序。" : "清空考试日期可关闭倒计时。"}</small>
  <div class="split">${btn("help", "使用帮助", "compact")}${run ? "" : btn("resetProgress", "重新刷题", "compact wrong")}<button type="submit" class="primary">保存设置</button></div></form>`,
   );
   modal.querySelectorAll("[data-action]").forEach((b) => (b.type = "button"));
-  $("#preferences").onsubmit = (e) => {
+  $("#preferences").onsubmit = async (e) => {
     e.preventDefault();
+    const toggle = $("#platformPackaging");
+    if (toggle && toggle.checked !== platformPackaging) {
+      const enabled = toggle.checked;
+      try {
+        await request("/platform-packaging", String(enabled));
+        platformPackaging = enabled;
+      } catch (err) {
+        return toast(err.message);
+      }
+      if (!toggle.isConnected) return;
+    }
     for (const [k] of visibleSwitches) s[k] = $("#" + k).checked;
     s.date = $("#deadline").value;
     if (!run) s.feedback = $("#defaultFeedback").value;
@@ -573,10 +586,13 @@ function askReset() {
 function resetProgress() {
   if ($("#resetText").value !== "重新刷题") return toast("请输入“重新刷题”");
   for (const p of Object.values(state.data)) {
+    p.updated=Date.now();
+    delete p.attempts;
     delete p.n;
     delete p.ok;
     delete p.last;
   }
+  state.runEnded=Date.now();
   state.run = null;
   state.history = [];
   modal.close();
@@ -629,7 +645,7 @@ function answerCard(r) {
   popup(
     "答题卡",
     `<div class="stack">
- <small>${runLabel(r)} · 共 ${r.ids.length} 题 · ${summary}</small>
+ <small>${esc(runLabel(r))} · 共 ${r.ids.length} 题 · ${summary}</small>
  ${groups.map((g) => `<div><h3>${g.label}</h3><div class="number-grid">${g.rows.map(({ k, status }) => btn("jump:" + k, k + 1, `compact ${status} ${r.pos === k ? "here" : ""}`)).join("")}</div></div>`).join("")}
  <div class="row wrap">${solo ? "" : deferred(r) && !r.finished ? "<small>交卷后可导出本卷</small>" : btn("currentPDF", "导出本卷 PDF", "compact")}${btn("saveCard", "保存图片", "compact")}${r.finished || r.pk ? "" : btn("redo", "重新答题", "compact")}</div>
  ${r.finished ? btn("toResult", "查看结果", "primary") : btn(deferred(r) ? "submit" : "finish", deferred(r) ? "交卷" : "结束本组", "primary")}</div>`,
@@ -989,6 +1005,7 @@ function practiceAction(a, x, r, q) {
       break;
     case "restart":
       start(r.mode, r.ids, {
+        whole:r.whole, shuffle:r.shuffle, errors:r.errors, title:r.title,
         style: r.style || r.mode,
         instant: r.instant,
         orderMode: r.orderMode || (r.mode === "random" ? "random" : "book"),
@@ -1014,7 +1031,7 @@ function practiceAction(a, x, r, q) {
       }
       break;
     case "unwrong":
-      (state.data[q.id] ??= {}).wrong = false;
+      Object.assign(state.data[q.id] ??= {}, {wrong:false,updated:Date.now()});
       save();
       render();
       break;

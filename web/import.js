@@ -11,14 +11,16 @@ async function openImport() {
  <div class="import-tabs">
  <button id="onlineTab" aria-pressed="true">链接导入</button>
  <button id="localTab" aria-pressed="false">本地文件</button>
+ <button id="excelTab" aria-pressed="false">Excel 建库</button>
  </div>
  <div id="onlineForm" class="stack">
  <div id="linkFields" class="stack">
  <label>仓库链接<input id="bankUrl" type="text" placeholder="https://github.com/guohuiyuan/go-quiz-banks" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false"></label>
  <div class="row wrap shortcuts"><small>快捷填入</small>
  <button id="officialRepo" class="compact on">知晴题库仓库</button>
+ <button id="english1" class="compact">考研英语一</button><button id="english2" class="compact">考研英语二</button>
  </div>
- <small>粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON 或 ZIP 链接。</small>
+ <small>英语题库来自 wssfk12138 的开源项目，按原许可使用。粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON、ESQ 或 ZIP 链接。</small>
  <div class="stack" id="mirrorSettings">
  ${select(
    "mirror",
@@ -42,7 +44,7 @@ async function openImport() {
  <button id="readLink" class="primary">一键导入</button>
  </div>
  <div id="localForm" class="stack" hidden>
- <label>知晴 JSON 或图文 ZIP（含行测）<input type="file" id="file" accept=".json,.zip"></label>
+ <label>知晴 JSON、媒体 ZIP、行测或英语 ESQ<input type="file" id="file" accept=".json,.zip,.esq,.xlsx"></label>
  <small>支持知晴转换版和 ERRRC/xingcezhenti 原版压缩包，无需解压。同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
  ${btn("install", "确认导入", "primary")}
  </div>
@@ -98,6 +100,7 @@ async function openImport() {
     input.focus();
     input.select();
   };
+  $("#excelTab").onclick = openExcel;
   local.onclick = () => tab(true);
   online.onclick = () => tab(false);
   input.oninput = () => {
@@ -111,6 +114,10 @@ async function openImport() {
   input.onkeydown = prefix.onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing && !controller && !batch)
       read.click();
+  };
+  for (const n of [1,2]) $("#english"+n).onclick=()=>{
+    input.value="https://github.com/wssfk12138/android-english-multiple-choice-practice-machine/blob/main/frontend/public/internal-question-bank"+(n===2?"-english-two":"")+".esq";
+    reset();
   };
   $("#officialRepo").onclick = () => {
     input.value = repo;
@@ -238,9 +245,20 @@ async function openImport() {
     else if (batch) commit();
     else getChoices();
   }
-  modal.querySelector('[data-action="install"]').onclick = () => {
+  let checked;
+  modal.querySelector('[data-action="install"]').onclick = async () => {
     const file = $("#file").files[0];
     if (!file) return message("请先选择文件。", true);
+    if (/\.xlsx$/i.test(file.name)) return openExcel(file);
+    if (checked !== file && /\.esq$/i.test(file.name)) {
+      try {
+        const info=JSON.parse(await request("/preview",file));
+        if ($("#file")?.files[0] !== file) return;
+        checked=file;
+        message(`${info.title} · ${info.papers} 卷 · ${info.questions} 题（含听力 ${info.listening} 题）。${banks.some(b=>b.id===info.id) ? "将替换已有题库。" : ""}请再次确认导入。`);
+      } catch(e) { message(e.message,true); }
+      return;
+    }
     commit(file);
   };
   reset();
@@ -334,15 +352,19 @@ function shelfCard(card) {
   const current = card.id === bank.id;
   const pct = card.unique ? (100 * card.practiced) / card.unique : 0;
   const count = card.count === card.unique ? "" : ` · ${card.count} 题次`;
-  const sections = card.sections.slice(0, 6).map(esc);
-  if (card.sections.length > sections.length) sections.push("等");
+  // Chapters often repeat the course before the separator. Keep full names for search.
+  const subjects = [...new Set(card.sections.map(s => s.split(/\s+·\s+/, 1)[0].trim()))];
+  const brief = subjects.length > 6
+    ? subjects.slice(0, 3).join("、") + "等"
+    : subjects.join(" · ");
+  const chapterCount = card.sections.length > 6 ? ` · ${card.sections.length} 章` : "";
   return `<button class="shelf-card" data-action="chooseBank:${esc(card.id)}" aria-current="${current}">
     <span class="shelf-cover">${shelfCover(card.id)}
       ${current ? '<span class="shelf-current">当前题库</span>' : ""}
     </span>
-    <span class="shelf-name">${esc(card.title)}${icon("arrow")}</span>
-    <span class="shelf-subjects">${sections.map(s => `<span>${s}</span>`).join("")}</span>
-    <span class="shelf-meta"><span><b>${card.unique}</b> 题${count}</span><span>${card.low}–${card.high} 分</span></span>
+    <span class="shelf-name"><span title="${esc(card.title)}">${esc(card.title)}</span>${icon("arrow")}</span>
+    <span class="shelf-subjects">${esc(brief)}</span>
+    <span class="shelf-meta"><span><b>${card.unique}</b> 题${count}${chapterCount}</span><span>${card.low}–${card.high} 分</span></span>
     <span class="shelf-progress"><span>已练 ${card.practiced} 题</span><b>${Math.floor(pct)}%</b></span>
     <span class="bar"><i style="width:${pct}%"></i></span>
   </button>`;
@@ -351,7 +373,7 @@ function shelfCard(card) {
 async function openShelf() {
   popup(`我的书架 <small id="shelfCount"></small>`, `
     <div class="shelf-actions">
-      <input id="findBank" type="search" aria-label="搜索题库" placeholder="搜索题库、章节或 ID">
+      <input id="findBank" type="search" aria-label="搜索题库" placeholder="搜索题库、出处、章节或 ID">
       ${btn("import", "导入题库", "primary", "plus")}
     </div>
     <div id="bankCards" aria-live="polite">正在读取进度…</div>`);
@@ -366,8 +388,9 @@ async function openShelf() {
   function filter() {
     const words = input.value.trim().toLowerCase().split(/\s+/);
     const matches = cards.filter((card) => {
-      const text = [card.id, card.title, ...card.sections].join(" ").toLowerCase();
-      return words.every((word) => text.includes(word));
+      const text = [card.id, card.title, ...card.sections, ...(card.sources || [])].join(" ").toLowerCase();
+      const compact = text.replace(/[\s()（）]/g, "");
+      return words.every((word) => text.includes(word) || compact.includes(word));
     });
     $("#shelfCount").textContent = matches.length === cards.length
       ? `共 ${cards.length} 本` : `${matches.length} / ${cards.length} 本`;
@@ -376,4 +399,100 @@ async function openShelf() {
   }
   input.oninput = filter;
   filter();
+}
+
+async function openExcel(initial) {
+  popup("Excel 建库", `<div class="stack excel-form">
+    <div class="note stack">
+      <a class="btn" href="/template.xlsx" download="知晴题库模板.xlsx">下载 Excel 模板</a>
+      <small>在「题目」页从第 4 行开始填写，每行一道题。可参考「示例」页。</small>
+      <details><summary>怎样放入图片和录音？</summary>
+        <p>把 PNG 或 JPG 图片插入题干、选项、材料或解析，对齐单元格左上角。</p>
+        <p>在 Windows 上，把录音拖到知晴程序图标上，就能在录音旁得到已内置录音的 Excel。多题共用时复制 O 列的文件名。</p>
+        <p>也可以在 Excel 中选「插入 → 对象 → 由文件创建」，取消「链接到文件」，在 O 列填录音文件名。</p>
+      </details>
+    </div>
+    <label>选择填写好的 Excel<input id="workbook" type="file" accept=".xlsx"></label>
+    <div class="text wrong" id="xlError" role="alert"></div>
+    <div id="xlPreview" hidden>
+      <div class="stack">
+        <strong id="xlSummary"></strong>
+        <label>题库名称<input id="xlTitle" maxlength="120"></label>
+        <details><summary>来源与使用范围（可选）</summary>
+        <label>来源<input id="xlSource" value="本地 Excel" maxlength="200"></label>
+        <label>使用范围<input id="xlLicense" value="仅供个人学习，请遵循原资料许可。" maxlength="600"></label></details>
+        <div id="xlRows" class="stack"></div>
+        <div class="split"><button id="xlPrev" class="compact">上一页</button><small id="xlPage"></small><button id="xlNext" class="compact">下一页</button></div>
+        <button id="xlCommit" class="primary">确认创建题库</button>
+      </div>
+    </div>
+    <button id="xlBack" class="flat">其他导入方式</button>
+  </div>`);
+  const workbook=$("#workbook"), preview=$("#xlPreview"), error=$("#xlError"),install=$("#xlCommit");
+  let draft, page=0, selected;
+  const display = text => text.replace(/\[img:[^\]]+\]/g, "【图片】");
+  const showRows=()=>{
+    const qs=draft.bank.questions,start=page*8;
+    $("#xlRows").innerHTML=qs.slice(start,start+8).map((q,i)=>`<details>
+      <summary>第 ${draft.rows[start+i]} 行 · ${questionType(q)} · ${esc(display(q.stem).slice(0,42))}</summary>
+      <div class="note text">${esc([q.paper,q.ocrSource,q.section,q.unit,q.rating+" 难度分",(q.points||1)+" 分",tagsFor(q).map(t=>t.name).join("、")].filter(Boolean).join(" · "))}\n${esc([q.material,q.stem,...(q.options||[]).map((o,j)=>letters[j]+". "+o),"答案　"+q.answer,q.explanation,q.transcript].filter(Boolean).map(display).join("\n"))}</div>
+    </details>`).join("");
+    $("#xlPage").parentElement.hidden=qs.length<=8;
+    $("#xlPage").textContent=`${page+1} / ${Math.ceil(qs.length/8)}`;
+    $("#xlPrev").disabled=!page;
+    $("#xlNext").disabled=start+8>=qs.length;
+  };
+  async function read(file){
+    draft=null;
+    preview.hidden=true;
+    error.textContent="正在校验…";
+    if(!file || !file.name.toLowerCase().endsWith(".xlsx")){error.textContent="请选择 .xlsx 格式的工作簿";return;}
+    workbook.disabled=true;
+    try {
+      const result=JSON.parse(await request("/excel",file));
+      if(!preview.isConnected)return;
+      draft=result;
+      selected=file;
+      error.textContent="";
+      const qs=draft.bank.questions;
+      $("#xlSummary").textContent=[
+        `校验通过 · ${qs.length} 题`,
+        draft.audio.length && `听力 ${qs.filter(q=>q.audio?.length).length} 题 · 录音 ${draft.audio.length} 份`,
+        draft.images && `图片 ${draft.images} 张`,
+      ].filter(Boolean).join(" · ");
+      if(banks.some(item=>item.id===draft.bank.id)) $("#xlSummary").textContent+=" · 已导入过，将另建副本";
+      $("#xlTitle").value=file.name.slice(0,-5);
+      page=0;
+      preview.hidden=false;
+      showRows();
+    } catch(e){error.textContent=e.message;workbook.value="";}
+    finally {workbook.disabled=false;}
+  }
+  workbook.onchange=()=>read(workbook.files[0]);
+  const back=$("#xlBack");
+  back.onclick=()=>openImport();
+  $("#xlPrev").onclick=()=>{page--;showRows();};
+  $("#xlNext").onclick=()=>{page++;showRows();};
+  install.onclick=async()=>{
+    const b=draft.bank;
+    b.title=$("#xlTitle").value.trim();
+    b.source=$("#xlSource").value.trim();
+    b.license=$("#xlLicense").value.trim();
+    if(!b.title||!b.source||!b.license)return toast("请填写名称、来源和使用范围");
+    if (banks.some(item=>item.id===b.id)) b.id="excel-"+Date.now();
+    const form=new FormData();
+    form.append("workbook",selected);
+    for(const key of ["id","title","source","license"]) form.append(key,b[key]);
+    back.disabled=install.disabled=workbook.disabled=true;
+    modal.oncancel=e=>e.preventDefault();
+    try {
+      await pending;
+      const id=await request("/excel/install",form);
+      modal.close();
+      await load(id);
+      toast("已创建 "+b.title+" · "+b.questions.length+" 题");
+    } catch(e){error.textContent=e.message;error.scrollIntoView({block:"nearest"});}
+    finally {modal.oncancel=null;back.disabled=install.disabled=workbook.disabled=false;}
+  };
+  if(initial instanceof File)await read(initial);
 }

@@ -28,12 +28,16 @@ jobs:
       - run: for file in web/*.js canvas/*.js minitool/*.js; do node --check "$file"; done
       - name: Browser and offline exports
         run: |
-          python3 -m pip install playwright
+          python3 -m pip install playwright openpyxl pillow
           python3 -m playwright install chromium
           go build -tags server -o /tmp/quiz .
           python3 tests/e2e.py /tmp/quiz
           python3 tests/practice.py /tmp/quiz
           python3 tests/responses.py /tmp/quiz
+          python3 tests/listening.py /tmp/quiz
+          python3 tests/tutor.py /tmp/quiz
+          python3 tests/excel.py /tmp/quiz
+          python3 tests/devices.py /tmp/quiz
   tidy:
     needs: [checks, lint]
     runs-on: ubuntu-latest

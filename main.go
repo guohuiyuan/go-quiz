@@ -113,6 +113,11 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 func (s store) router(host string) http.Handler {
 	mux := http.NewServeMux()
 	s.profileRoutes(mux)
+	s.excelRoutes(mux)
+	if strings.HasPrefix(host, "127.0.0.1:") || host == "localhost" {
+		s.learningRoutes(mux)
+		s.syncRoutes(mux)
+	}
 	s.remoteRoutes(mux, downloadBank)
 	mux.HandleFunc("POST /packages", s.packagesHandler)
 	mux.HandleFunc("POST /pdf/{id}", s.pdfHandler)
@@ -123,6 +128,7 @@ func (s store) router(host string) http.Handler {
 	})
 	dir, _ := fs.Sub(bundle, "web")
 	mux.Handle("GET /", http.FileServer(http.FS(dir)))
+	mux.HandleFunc("GET /audio/{id}/{file}", s.audioHandler)
 	mux.HandleFunc("GET /shelf", s.shelf)
 	mux.HandleFunc("GET /banks", func(w http.ResponseWriter, r *http.Request) {
 		rows, err := s.Query("SELECT id,title,n FROM banks ORDER BY id=(SELECT v FROM preference WHERE k='current') DESC,rowid")
@@ -186,6 +192,27 @@ func (s store) router(host string) http.Handler {
 			http.Error(w, err.Error(), 500)
 		}
 	})
+	mux.HandleFunc("POST /preview", func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		b, _, err := decode(data)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		papers := map[string]bool{}
+		n := 0
+		for _, q := range b.Questions {
+			papers[q.Paper] = true
+			if len(q.Audio) > 0 {
+				n++
+			}
+		}
+		writeJSON(w, map[string]any{"id": b.ID, "title": b.Title, "questions": len(b.Questions), "papers": len(papers), "listening": n})
+	})
 	mux.HandleFunc("POST /import", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))
 		if err != nil {
@@ -201,12 +228,27 @@ func (s store) router(host string) http.Handler {
 	})
 	mux.HandleFunc("GET /export/{id}/{target}", func(w http.ResponseWriter, r *http.Request) {
 		id, target := r.PathValue("id"), r.PathValue("target")
+		if target == "json" && id != personal && slug.MatchString(id) {
+			b, err := s.exportBank(id)
+			names, mediaErr := mediaNames(b)
+			if err != nil || mediaErr != nil || len(names) > 0 {
+				http.Error(w, "含媒体题库请导出 ZIP", 400)
+				return
+			}
+			w.Header().Set("Content-Disposition", "attachment; filename="+id+".json")
+			writeJSON(w, b)
+			return
+		}
 		data, err := s.export(id, target)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		w.Header().Set("Content-Disposition", "attachment; filename="+id+"-"+target+".zip")
+		filename := id + "-" + target
+		if target == "bank" {
+			filename = id
+		}
+		w.Header().Set("Content-Disposition", "attachment; filename="+filename+".zip")
 		w.Header().Set("Content-Type", "application/zip")
 		writeBytes(w, data)
 	})
@@ -215,12 +257,15 @@ func (s store) router(host string) http.Handler {
 			http.Error(w, "拒绝跨站访问", http.StatusForbidden)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
 	})
 }
+
+var reportListeningTemplate = func(string, error) {}
+
 func main() {
 	root, err := os.UserConfigDir()
 	if err != nil {
@@ -229,7 +274,7 @@ func main() {
 	file := flag.String("db", filepath.Join(root, "go-quiz", "quiz.db"), "SQLite path")
 	port := flag.Int("port", 0, "local port")
 	serve := flag.Bool("serve", false, "only run local server")
-	imp := flag.String("import", "", "bank JSON, ZIP or public GitHub/Gitee URL")
+	imp := flag.String("import", "", "bank JSON, ZIP, ESQ, XLSX or public GitHub/Gitee URL")
 	mirror := flag.String("mirror", "", "GitHub HTTPS mirror prefix")
 	choose := flag.String("bank-id", "", "select a bank from a repository URL")
 	plan := flag.String("plan", "", "JSON mapping platforms to bank IDs for local packaging")
@@ -238,6 +283,15 @@ func main() {
 	licensed := flag.Bool("licensed", false, "confirm separate permission to package ERRRC data (CLI export only)")
 	publicHost := flag.String("public-host", "", "server only: bind all interfaces and require this exact Host header")
 	flag.Parse()
+	if flag.NArg() > 0 && isRecording(flag.Arg(0)) {
+		filename, err := listeningTemplate(flag.Args())
+		reportListeningTemplate(filename, err)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(filename)
+		return
+	}
 	if *publicHost != "" && (!*serve || *port == 0 || strings.ContainsAny(*publicHost, "/ \\?#")) {
 		log.Fatal("-public-host requires -serve, -port and a valid host[:port]")
 	}
@@ -275,7 +329,9 @@ func main() {
 		} else {
 			var b Bank
 			data, err := os.ReadFile(*imp)
-			if err == nil {
+			if err == nil && strings.EqualFold(filepath.Ext(*imp), ".xlsx") {
+				b, err = s.installExcel(*imp, data)
+			} else if err == nil {
 				b, err = s.install(data)
 			}
 			if err != nil {
@@ -319,6 +375,13 @@ func main() {
 		targets := []string{"bilibili", "douyin"}
 		if *id == personal {
 			targets = append([]string{"bank"}, targets...)
+		} else if b, err := s.exportBank(*id); err == nil {
+			for _, q := range b.Questions {
+				if len(q.Audio) > 0 {
+					targets = []string{"bank", "bilibili"}
+					break
+				}
+			}
 		}
 		for _, target := range targets {
 			data, err := s.buildPackage(*id, target, *licensed)

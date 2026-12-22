@@ -16,13 +16,14 @@ type shelfCard struct {
 	Low       int      `json:"low"`
 	High      int      `json:"high"`
 	Sections  []string `json:"sections"`
+	Sources   []string `json:"sources,omitempty"`
 }
 
 func (c *shelfCard) summarize(body, state []byte) error {
 	var content struct {
 		Questions []struct {
-			ID, Section string
-			Rating      int
+			ID, Section, OCRSource string
+			Rating                 int
 		}
 	}
 	var progress struct {
@@ -36,7 +37,12 @@ func (c *shelfCard) summarize(body, state []byte) error {
 		return err
 	}
 	seen, sections := map[string]bool{}, map[string]bool{}
+	sources := map[string]bool{}
 	for _, q := range content.Questions {
+		if q.OCRSource != "" && !sources[q.OCRSource] {
+			sources[q.OCRSource] = true
+			c.Sources = append(c.Sources, q.OCRSource)
+		}
 		if !sections[q.Section] {
 			sections[q.Section] = true
 			c.Sections = append(c.Sections, q.Section)

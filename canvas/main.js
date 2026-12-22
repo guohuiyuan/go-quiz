@@ -424,7 +424,7 @@ function draw() {
       picked = "paper";
     }
     (q.options || []).forEach((o, i) => {
-      const letter = "ABCDEFGH"[i],
+      const letter = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i],
         active = style !== 2 && picked.includes(letter),
         correct = checked && q.answer.includes(letter);
       const color = correct

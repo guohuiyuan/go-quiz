@@ -149,7 +149,7 @@ func resolveLink(raw, mirror string) (remoteLink, error) {
 	}
 	if host != "codeload.github.com" {
 		switch strings.ToLower(path.Ext(p)) {
-		case ".json", ".zip":
+		case ".json", ".zip", ".esq":
 		default:
 			return result, errBadLink
 		}

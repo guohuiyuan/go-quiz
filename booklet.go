@@ -293,6 +293,9 @@ func (b *workbook) plan(qs []Question, explain bool) error {
 		if len(body) > 0 {
 			body[len(body)-1].height += 4
 		}
+		if len(q.Audio) > 0 {
+			body = append(body, b.lines("听力 · "+strings.Join(q.Audio, " / "), width)...)
+		}
 		body = append(body, b.lines(q.Stem, width)...)
 		answer := "参考答案  " + q.Answer
 		if len(q.Options) > 0 {
@@ -323,6 +326,9 @@ func (b *workbook) plan(qs []Question, explain bool) error {
 			answerRows[i].answer = true
 		}
 		sol = append(sol, answerRows...)
+		if explain && q.Transcript != "" {
+			sol = append(sol, b.lines("听力原文 · "+q.Transcript, width)...)
+		}
 		if explain && q.Explanation != "" {
 			sol = append(sol, b.lines(q.Explanation, width)...)
 		}

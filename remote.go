@@ -91,7 +91,7 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 	// Native archives include the full upstream Markdown tree or bank.json.
 	if folder == "" {
 		if b, err := inspectBank(raw, ""); err == nil {
-			options = append(options, b)
+			return []bankOption{b}, nil
 		}
 	}
 	var total uint64
@@ -111,10 +111,10 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 			continue
 		}
 		ext := strings.ToLower(path.Ext(name))
-		if ext != ".json" && ext != ".zip" {
+		if ext != ".json" && ext != ".zip" && ext != ".esq" {
 			continue
 		}
-		if ext == ".zip" {
+		if ext == ".zip" || ext == ".esq" {
 			archives++
 		}
 		checked++
@@ -146,7 +146,7 @@ func discoverBanks(ctx context.Context, raw []byte, folder string) ([]bankOption
 
 type fetchFunc func(context.Context, remoteLink, int64) ([]byte, error)
 
-var errNoBank = errors.New("没有找到可用题库。请提供知晴 JSON、图文 ZIP 或原版行测仓库。")
+var errNoBank = errors.New("没有找到可用题库。请提供知晴 JSON、媒体 ZIP、英语 ESQ 或原版行测仓库。")
 
 // Some Gitee repositories serve an HTML download page instead of a ZIP.
 // Resolve candidate paths from the public tree, never from arbitrary response URLs.
@@ -173,7 +173,7 @@ func giteeOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bank
 			continue
 		}
 		ext := strings.ToLower(path.Ext(entry.Path))
-		if ext != ".json" && ext != ".zip" {
+		if ext != ".json" && ext != ".zip" && ext != ".esq" {
 			continue
 		}
 		if len(paths) >= 24 || entry.Size < 0 || entry.Size > maxRemote-expected {
@@ -235,7 +235,7 @@ func (s store) remoteOptions(ctx context.Context, link remoteLink, fetch fetchFu
 		var b Bank
 		if json.Unmarshal(old, &b) == nil {
 			canonical, _ := json.Marshal(b)
-			names, e := pictureNames(b)
+			names, e := mediaNames(b)
 			if e != nil {
 				continue
 			}

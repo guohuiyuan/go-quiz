@@ -11,6 +11,25 @@ import (
 
 // Keep personal profile data outside the embedded files and exported question banks.
 func (s store) profileRoutes(mux *http.ServeMux) {
+	// This display preference is shared by all banks, independent of the WebView port.
+	mux.HandleFunc("GET /platform-packaging", func(w http.ResponseWriter, r *http.Request) {
+		var enabled bool
+		if err := s.QueryRow("SELECT EXISTS(SELECT 1 FROM preference WHERE k='platform-packaging' AND v='true')").Scan(&enabled); err != nil {
+			http.Error(w, "无法读取打包设置", 500)
+			return
+		}
+		writeJSON(w, enabled)
+	})
+	mux.HandleFunc("POST /platform-packaging", func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 5))
+		if err != nil || (string(raw) != "true" && string(raw) != "false") {
+			http.Error(w, "打包设置无效", 400)
+			return
+		}
+		if _, err = s.Exec("INSERT OR REPLACE INTO preference(k,v) VALUES('platform-packaging',?)", string(raw)); err != nil {
+			http.Error(w, "无法保存打包设置", 500)
+		}
+	})
 	for _, key := range []string{"avatar", "nickname"} {
 		mux.HandleFunc("GET /"+key, func(w http.ResponseWriter, r *http.Request) {
 			var data []byte

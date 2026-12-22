@@ -49,14 +49,17 @@ def check_lists(page, pdf):
     click("clearSearch")
     picker.click()
     first = page.locator("#results .question-info").first
-    for word in ("填空", "数学", "题号 q0", "数轴", "步骤", "1200 分", "专项卷"):
+    for word in ("题号 q0", "专项卷", "未做"):
+        expect(first).not_to_contain_text(word)
+    for word in ("填空", "数轴", "1200 分"):
         expect(first).to_contain_text(word)
     expect(first.locator(".open-question")).not_to_contain_text("完整题干末尾")
     page.fill("#query", " AXIS   数学  完整题干末尾  1200分 ")
     expect(page.locator("#results .question-info")).to_have_count(1)
     click("detail:0")
     expect(page.locator("dialog")).to_contain_text("完整题干末尾")
-    expect(page.locator("dialog")).to_contain_text("numeric")
+    for word in ("数学", "题号 q0", "步骤", "专项卷", "numeric"):
+        expect(page.locator("dialog")).to_contain_text(word)
     click("close")
     click("clearSearch")
     click("filterTag:0-1")

@@ -11,6 +11,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 type Bank struct {
@@ -21,6 +22,11 @@ type Bank struct {
 	Questions []Question `json:"questions"`
 }
 type Question struct {
+	Audio       Tracks         `json:"audio,omitempty"`
+	Transcript  string         `json:"transcript,omitempty"`
+	Unit        string         `json:"unit,omitempty"`
+	UnitType    string         `json:"unitType,omitempty"`
+	Points      float64        `json:"points,omitempty"`
 	ID          string         `json:"id"`
 	Section     string         `json:"section"`
 	Rating      int            `json:"rating"`
@@ -34,6 +40,7 @@ type Question struct {
 	Explanation string         `json:"explanation"`
 	Material    string         `json:"material,omitempty"`
 	Paper       string         `json:"paper,omitempty"`
+	OCRSource   string         `json:"ocrSource,omitempty"`
 	Topic       string         `json:"topic,omitempty"`
 	TopicID     string         `json:"topicId,omitempty"`
 	TopicType   string         `json:"topicType,omitempty"`
@@ -53,6 +60,9 @@ func (b Bank) validate() error {
 	ratings := map[string]int{}
 	topics := map[string][2]string{}
 	for i, q := range b.Questions {
+		if q.OCRSource != "" && (strings.TrimSpace(q.OCRSource) == "" || utf8.RuneCountInString(q.OCRSource) > 512 || strings.Contains(q.OCRSource, "[img:")) {
+			return fmt.Errorf("第 %d 题资料出处无效", i+1)
+		}
 		k := q.ID + "\n" + q.Paper
 		if seen[k] || !key.MatchString(q.ID) || q.ID == "constructor" || strings.TrimSpace(q.Section) == "" || strings.TrimSpace(q.Stem) == "" || !validRating(q.Rating) || q.Level != 0 {
 			return fmt.Errorf("第 %d 题字段无效或编号重复 (%s)", i+1, q.ID)
@@ -63,6 +73,12 @@ func (b Bank) validate() error {
 		ratings[q.ID] = q.Rating
 		if err := q.validateTags(topics); err != nil {
 			return fmt.Errorf("第 %d 题: %w", i+1, err)
+		}
+		if err := validateMedia(q, b.ID == personal); err != nil {
+			return fmt.Errorf("第 %d 题: %w", i+1, err)
+		}
+		if q.Points < 0 || q.Points > 1000 {
+			return fmt.Errorf("第 %d 题分值无效", i+1)
 		}
 		if err := q.validateResponse(); err != nil {
 			return fmt.Errorf("第 %d 题: %w", i+1, err)
@@ -84,7 +100,7 @@ func decode(data []byte) (Bank, Assets, error) {
 		root := "."
 		for _, f := range z.File {
 			limit := uint64(8 << 20)
-			if f.Name == "bank.json" {
+			if f.Name == "bank.json" || strings.HasPrefix(f.Name, "audio/") || strings.HasPrefix(f.Name, "assets/audio/") {
 				limit = 64 << 20
 			}
 			if f.UncompressedSize64 > limit || len(z.File) > 20000 {
@@ -101,6 +117,9 @@ func decode(data []byte) (Bank, Assets, error) {
 		if _, err := fs.Stat(z, "bank.json"); err == nil {
 			return readConverted(z)
 		}
+		if _, err := fs.Stat(z, "manifest.json"); err == nil {
+			return decodeESQ(z)
+		}
 		dir, err := fs.Sub(z, root)
 		if err != nil {
 			return Bank{}, nil, err
@@ -114,8 +133,8 @@ func decode(data []byte) (Bank, Assets, error) {
 	if b.ID == personal || strings.Contains(strings.ToLower(b.Source), "errrc") {
 		return b, nil, errors.New("请导入包含配图与许可的行测题库 ZIP")
 	}
-	if names, err := pictureNames(b); err != nil || len(names) > 0 {
-		return b, nil, errors.New("带图题库请导入包含 images、bank.json 与 LICENSE 的 ZIP")
+	if names, err := mediaNames(b); err != nil || len(names) > 0 {
+		return b, nil, errors.New("含图片或听力的题库请导入带媒体、bank.json 与 LICENSE 的 ZIP")
 	}
 	upgradeQuestions(&b, nil)
 	return b, nil, b.validate()
@@ -202,6 +221,9 @@ func xingce(dir fs.FS) (Bank, Assets, error) {
 		qs, err := parsePaper(string(data))
 		if err != nil {
 			return b, nil, fmt.Errorf("%s: %w", name, err)
+		}
+		for i := range qs {
+			qs[i].OCRSource = name
 		}
 		b.Questions = append(b.Questions, qs...)
 		for _, v := range picture.FindAllStringSubmatch(string(data), -1) {
