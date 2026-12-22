@@ -57,10 +57,12 @@ async function openImport(restore) {
  <button id="english1" class="compact">考研英语一</button><button id="english2" class="compact">考研英语二</button>
  </div>
  <div class="stack" id="quarkForm" hidden>
- ${select("quarkBank", "夸克题库", [["","使用粘贴的链接"], ...quarkBanks])}
+ <button id="quarkLocal" class="on">导入夸克已下载的文件</button>
+ <small>本地导入无需会员或登录。ZIP 不用解压。</small>
+ ${select("quarkBank", "在线转存 · 夸克题库", [["","使用粘贴的链接"], ...quarkBanks])}
  <label>提取码<input id="quarkCode" maxlength="4" autocomplete="off" placeholder="链接带码时自动填写"></label>
  <div id="driveLocked" class="stack">
- <small>先登录知晴，再使用本机加密保存的夸克账号。</small>
+ <small>在线转存需要先登录知晴。</small>
  <button id="unlockDrive" class="on">登录本机账号</button></div>
  <div id="quarkLogin" class="stack">
  <small>登录信息将加密保存在本机，直到你清除或夸克授权失效。</small>
@@ -72,7 +74,7 @@ async function openImport(restore) {
  <button id="loginDrive" class="on">登录夸克</button></details>
  </div>
  <div id="quarkAccount" class="split" hidden><b>夸克已登录</b><button id="logoutDrive" class="compact">退出夸克</button></div>
- <small>支持单个 ZIP、JSON 或 ESQ 文件。导入时转存到夸克「知晴题库」，本人分享直接下载。</small>
+ <small>在线导入会转存到夸克「知晴题库」，本人分享直接下载。</small>
  </div>
  <small id="repoHint">英语题库来自 wssfk12138 的开源项目，按原许可使用。粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON、ESQ 或 ZIP 链接。</small>
  <div class="stack" id="mirrorSettings">
@@ -98,8 +100,9 @@ async function openImport(restore) {
  <button id="readLink" class="primary">一键导入</button>
  </div>
  <div id="localForm" class="stack" hidden>
- <label>知晴 JSON、媒体 ZIP、行测或英语 ESQ<input type="file" id="file" accept=".json,.zip,.esq,.xlsx"></label>
- <small>支持知晴转换版和 ERRRC/xingcezhenti 原版压缩包，无需解压。同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
+ <label>选择题库文件<input type="file" id="file" accept=".json,.zip,.esq,.xlsx"></label>
+ <small>可直接选择夸克下载的 ZIP、JSON 或 ESQ，单个文件不超过 64 MiB。无需会员或登录，ZIP 不用解压。也支持 ERRRC/xingcezhenti 原版压缩包。</small>
+ <small>同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
  ${btn("install", "确认导入", "primary")}
  </div>
  <small id="importNotice" role="status" hidden></small>
@@ -128,6 +131,7 @@ async function openImport(restore) {
     $("#quarkLogin").hidden = !auth.signedIn || connected;
     $("#quarkAccount").hidden = !auth.signedIn || !connected;
     read.disabled = useQuark && !(auth.signedIn && connected);
+    read.hidden = read.disabled;
     if (useQuark) read.textContent = "转存下载并导入";
   }
   async function refreshAccount() {
@@ -251,7 +255,8 @@ async function openImport(restore) {
     online.setAttribute("aria-pressed", String(!useFile));
     $("#onlineForm").hidden = useFile;
     $("#localForm").hidden = !useFile;
-    if (!useFile) input.focus();
+    if (useFile) cookie.value = "";
+    else input.focus();
   }
   $("#editLink").onclick = () => {
     reset();
@@ -260,6 +265,14 @@ async function openImport(restore) {
   };
   $("#excelTab").onclick = openExcel;
   local.onclick = () => tab(true);
+  $("#quarkLocal").onclick = () => {
+    tab(true);
+    const picker = $("#file");
+    picker.value = "";
+    picker.focus();
+    picker.click();
+  };
+  $("#file").onchange = () => message();
   online.onclick = () => tab(false);
   input.oninput = () => {
     code.value = quarkURL(input.value)?.code || "";
@@ -418,6 +431,9 @@ async function openImport(restore) {
     const file = $("#file").files[0];
     if (!file) return message("请先选择文件。", true);
     if (/\.xlsx$/i.test(file.name)) return openExcel(file);
+    if (file.size > 64 * 1024 * 1024) return message("题库文件超过 64 MiB，请选择较小的题库。", true);
+    if (!file.size || /\.(?:downloading|crdownload|part|tmp|qdownload)$/i.test(file.name))
+      return message("文件还没下载完成，请等下载结束后重新选择。", true);
     if (checked !== file && /\.esq$/i.test(file.name)) {
       try {
         const info=JSON.parse(await request("/preview",file));

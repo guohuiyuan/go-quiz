@@ -108,8 +108,14 @@ def test_run():
 
 def import_local(path):
     click("import")
-    page.click("#localTab")
-    page.set_input_files("#file", path)
+    if path.suffix == ".esq":
+        page.click("#quarkTab")
+        with page.expect_file_chooser() as chooser:
+            page.click("#quarkLocal")
+        chooser.value.set_files(path)
+    else:
+        page.click("#localTab")
+        page.set_input_files("#file", path)
     click("install")
     if path.suffix == ".esq":
         expect(page.locator("#importNotice")).to_contain_text("再次确认")

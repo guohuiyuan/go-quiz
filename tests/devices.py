@@ -112,7 +112,28 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click(a, "import")
         a.click("#quarkTab")
         expect(a.locator("#readLink")).to_be_disabled()
+        expect(a.locator("#readLink")).not_to_be_visible()
         assert a.locator("#quarkBank option").count() >= 7
+        # An already downloaded file works before any local or cloud account exists.
+        cloud_calls = []
+        def observe(req):
+            if "/quark/" in req.url or "/remote/preview" in req.url or "/remote/commit" in req.url:
+                cloud_calls.append(req.url)
+        a.on("request", observe)
+        with a.expect_file_chooser() as chooser:
+            a.click("#quarkLocal")
+        expect(a.locator("#localTab")).to_have_attribute("aria-pressed", "true")
+        chooser.value.set_files({"name": "sample.zip.part", "mimeType": "application/octet-stream", "buffer": b"partial"})
+        click(a, "install")
+        expect(a.locator("#importNotice")).to_contain_text("下载完成")
+        bank = source.read_bytes().replace(b'"peer"', b'"offline"').replace(b'"Practice"', b'"Offline"')
+        a.set_input_files("#file", {"name": "夸克下载 (1).json", "mimeType": "application/json", "buffer": bank})
+        click(a, "install")
+        expect(a.locator(".hero")).to_contain_text("Offline")
+        assert not cloud_calls, cloud_calls
+        a.remove_listener("request", observe)
+        click(a, "import")
+        a.click("#quarkTab")
         a.fill("#bankUrl", "链接：https://pan.quark.cn/s/abcdef123456 提取码：aB12")
         expect(a.locator("#quarkCode")).to_have_value("aB12")
         expect(a.locator("#mirrorSettings")).not_to_be_visible()
@@ -134,6 +155,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         expect(a.locator("#quarkAccount")).to_be_visible()
         expect(a.locator("#quarkCookie")).to_have_value("")
         expect(a.locator("#readLink")).to_be_enabled()
+        expect(a.locator("#readLink")).to_be_visible()
         a.click("#logoutDrive")
         expect(a.locator("#scanDrive")).to_be_visible()
         expect(a.locator("#readLink")).to_be_disabled()
