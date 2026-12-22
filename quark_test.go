@@ -1,0 +1,156 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/zhangjingwei/kuake_cli/sdk"
+)
+
+type transferFixture struct {
+	t     *testing.T
+	saves int
+	owner bool
+	file  quarkFile
+}
+
+func (d *transferFixture) GetShareStoken(id, code string) (map[string]any, error) {
+	if id != "abcd12345678" || code != "a7Je" {
+		d.t.Fatal("bad share credentials")
+	}
+	return map[string]any{"stoken": "ticket"}, nil
+}
+func (d *transferFixture) GetShareList(_, token, _ string, _, _ int, _, _ string) (map[string]any, error) {
+	if token != "ticket" {
+		d.t.Fatal("bad token")
+	}
+	return map[string]any{"list": []quarkFile{d.file}, "is_owner": d.owner}, nil
+}
+func (d *transferFixture) GetFileInfo(p string, _ ...bool) (*sdk.StandardResponse, error) {
+	if d.owner {
+		d.t.Fatal("saved own file")
+	}
+	if d.saves == 1 && p == "/知晴题库/abcd12345678/bank.zip" {
+		return &sdk.StandardResponse{Success: true, Data: map[string]any{"fid": "saved", "size": d.file.Size}}, nil
+	}
+	return &sdk.StandardResponse{}, nil
+}
+func (d *transferFixture) CreateFolder(name, parent string) (*sdk.StandardResponse, error) {
+	valid := name == quarkFolder && parent == "0" || name == "abcd12345678" && parent == quarkFolder
+	if !valid {
+		d.t.Fatal("bad destination")
+	}
+	return &sdk.StandardResponse{Success: true, Data: map[string]any{"fid": name}}, nil
+}
+func (d *transferFixture) SaveShareFile(id, token string, files, keys []string, dest string, all bool) (map[string]any, error) {
+	if id != dest || token != "ticket" || len(files) != 1 || files[0] != d.file.ID || len(keys) != 1 || keys[0] != d.file.Token || all {
+		d.t.Fatal("bad transfer")
+	}
+	d.saves++
+	return nil, nil
+}
+func (d *transferFixture) GetDownloadURL(string) (string, error) {
+	return "https://external.example/file", nil
+}
+
+func TestQuarkTransfer(t *testing.T) {
+	ctx := context.Background()
+	const raw = "https://pan.quark.cn/s/abcd12345678?pwd=a7Je"
+	id, code, err := parseQuark(raw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"https://pan.quark.cn.example/s/abcdef", "http://pan.quark.cn/s/abcdef", raw + "1", "https://pan.quark.cn/s/../../etc"} {
+		if _, _, err := parseQuark(url, ""); err == nil {
+			t.Fatal(url)
+		}
+	}
+	d := &transferFixture{t: t, file: quarkFile{Name: "bank.zip", ID: "original", Token: "ft", Size: 100}}
+	for range 2 {
+		file, err := quarkSource(ctx, d, id, code)
+		if err != nil || file.ID != "saved" || d.saves != 1 {
+			t.Fatal("transfer or reuse", err)
+		}
+	}
+	d.owner = true
+	file, err := quarkSource(ctx, d, id, code)
+	if err != nil || file.ID != "original" {
+		t.Fatal("self share", err)
+	}
+	if _, err := downloadQuark(ctx, d, "test=only", raw, ""); err == nil {
+		t.Fatal("untrusted host")
+	}
+	d.file.Name = "../bank.zip"
+	if _, err := quarkSource(ctx, d, id, code); err == nil {
+		t.Fatal("invalid path")
+	}
+}
+
+func TestQuarkLocalImport(t *testing.T) {
+	s, err := openStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeTest(t, s)
+	data := testData("quark", 3)
+	transport := http.DefaultTransport
+	defer func() { http.DefaultTransport = transport }()
+	http.DefaultTransport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		var body string
+		switch r.URL.Path {
+		case "/account/info":
+			return testReply(`{"success":true,"data":{"nickname":"demo"}}`), nil
+		case "/1/clouddrive/member":
+			body = `{}`
+		case "/1/clouddrive/share/sharepage/token":
+			body = `{"stoken":"abc"}`
+		case "/1/clouddrive/share/sharepage/detail":
+			body = fmt.Sprintf(`{"is_owner":true,"list":[{"fid":"12345678901234567890123456789012","file_name":"bank.json","size":%d}]}`, len(data))
+		case "/1/clouddrive/file/download":
+			body = `[{"download_url":"https://download.quark.cn/test"}]`
+		case "/test":
+			if r.Header.Get("Cookie") != "session=dummy" {
+				t.Fatal("missing auth")
+			}
+			return testReply(string(data)), nil
+		default:
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		return testReply(`{"code":0,"status":200,"data":` + body + `}`), nil
+	})
+	host := "127.0.0.1:4390"
+	handler := s.router(host)
+	call := func(route, body string, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "http://"+host+route, strings.NewReader(body))
+		r.Header.Set("X-Quiz", "1")
+		handler.ServeHTTP(w, r)
+		if w.Code != status || strings.Contains(w.Body.String(), "dummy") {
+			t.Fatalf("%s %d %.180s", route, w.Code, w.Body.String())
+		}
+		return w.Body.String()
+	}
+	var login struct{ Session string }
+	if json.Unmarshal([]byte(call("/quark/login", "Cookie: session=dummy", 200)), &login) != nil || login.Session == "" {
+		t.Fatal("login")
+	}
+	const link = `{"url":"https://pan.quark.cn/s/abcdef123456?pwd=Ab12","quarkSession":%q`
+	body := fmt.Sprintf(link, login.Session)
+	call("/remote/preview", body+`,"mirror":"https://example.org/"}`, 403)
+	var preview remotePreview
+	if json.Unmarshal([]byte(call("/remote/preview", body+"}", 200)), &preview) != nil || len(preview.Choices) != 1 || preview.Choices[0].ID != "quark" {
+		t.Fatal("preview")
+	}
+	call("/remote/commit", fmt.Sprintf(`{"token":%q,"index":0}`, preview.Token), 200)
+	call("/quark/logout", login.Session, 200)
+	call("/remote/preview", body+"}", 401)
+	host = "quiz.example"
+	handler = s.router(host)
+	call("/remote/preview", body+"}", 403)
+}

@@ -37,6 +37,7 @@ func startMobile(dir string) string {
 			return
 		}
 		host := l.Addr().String()
+		androidUpdateDir = filepath.Join(dir, "updates")
 		mobileOrigin = "http://" + host + "/"
 		srv := &http.Server{Handler: s.router(host), ReadHeaderTimeout: 5 * time.Second}
 		go func() { defer closeAndLog(s); log.Print(srv.Serve(l)) }()

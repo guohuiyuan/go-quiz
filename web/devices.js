@@ -265,8 +265,33 @@ function logEvent(kind, code) {
 }
 window.addEventListener("error", () => logEvent("页面错误", 0));
 window.addEventListener("unhandledrejection", () => logEvent("异步错误", 0));
-function diagnostics() {
+let updateInfo, lastRelease, updateTimer, installing, installedTag;
+async function initUpdates() {
+  if (!localStudy()) return;
+  try {
+    updateInfo = await request("/updates/info");
+    if (updateInfo.automatic && updateInfo.asset) {
+      checkBackground();
+    }
+  } catch { logEvent("读取更新设置失败", 0); }
+}
+async function checkBackground() {
+  clearTimeout(updateTimer);
+  if (!updateInfo?.automatic || installedTag) return;
+  try {
+    const release = JSON.parse(await request("/updates/latest", ""));
+    if (!updateInfo.automatic || installedTag) return;
+    lastRelease = release;
+    document.body.classList.toggle("has-update", release.available);
+    if (release.available && !modal.open && view !== "run")
+      toast("发现新版 " + release.tag_name + "，打开设置即可更新");
+  } catch { logEvent("检查更新失败", 0); }
+  if (updateInfo.automatic) updateTimer = setTimeout(checkBackground, 6 * 3600 * 1000);
+}
+async function diagnostics() {
+  if (!updateInfo) updateInfo = await request("/updates/info");
   const summary = {
+    版本: updateInfo.version,
     题目: banks.length ? all.length : 0,
     音轨: new Set((bank?.questions || []).flatMap((q) => q.audio || [])).size,
     历史试卷: state.history?.length || 0,
@@ -276,7 +301,9 @@ function diagnostics() {
   popup(
     "更新与诊断",
     `<div class="stack">
-    <small>检查更新时仅请求 guohuiyuan/go-quiz 的公开 GitHub Release。下载后可选择文件在本机核对大小与 SHA-256。</small>
+    <strong>知晴 ${esc(updateInfo.version)}</strong>
+    ${updateInfo.asset ? checkField("autoUpdate", "自动检查并提醒新版本", updateInfo.automatic) : ""}
+    <small>${updateInfo.asset ? "启动时及每 6 小时检查正式版，确认后才会下载。安装前核对大小和 SHA-256。" : "本机浏览器服务或当前平台请手动下载安装。"}仅从 GitHub 官方仓库获取更新。</small>
     <button id="releaseInfo">检查正式版</button><div id="releaseList" class="stack"></div>
     <details><summary>本次运行的脱敏诊断</summary><pre class="text">${esc(JSON.stringify(summary, null, 2))}</pre></details>
     <button id="diagnosticFile">导出诊断 JSON</button></div>`,
@@ -290,30 +317,73 @@ function diagnostics() {
     );
   const result = $("#releaseList"),
     button = $("#releaseInfo");
-  button.onclick = async () => {
-    button.disabled = true;
+  const auto = $("#autoUpdate");
+  if (auto) auto.onchange = async () => {
+    auto.disabled = true;
     try {
-      const r = await fetch(
-        "https://api.github.com/repos/guohuiyuan/go-quiz/releases/latest",
-        {
-          headers: { Accept: "application/vnd.github+json" },
-          credentials: "omit",
-          referrerPolicy: "no-referrer",
-          redirect: "error",
-        },
-      );
-      if (!r.ok) throw Error("GitHub HTTP " + r.status);
-      const release = await r.json();
+      updateInfo.automatic = JSON.parse(await request("/updates/auto", String(auto.checked)));
+      clearTimeout(updateTimer);
+      if (auto.checked) checkBackground();
+      else document.body.classList.remove("has-update");
+    } catch (err) { auto.checked = updateInfo.automatic; toast(err.message); }
+    finally { auto.disabled = false; }
+  };
+  function showRelease(release) {
+      if (installedTag) {
+        result.textContent = installedTag + " 已安装，请退出并重新打开知晴。";
+        button.disabled = true;
+        return;
+      }
       const prefix = "https://github.com/guohuiyuan/go-quiz/releases/download/";
       const files = release.assets.filter(
         (f) =>
           f.browser_download_url.startsWith(prefix) &&
-          /\.(apk|zip|ipa)$/i.test(f.name),
+          /\.(apk|zip|ipa|pkg|dmg|tar\.gz|deb|rpm|appimage)$/i.test(f.name),
       );
       if (!result.isConnected) return;
-      result.innerHTML = `<b>最新正式版 ${esc(release.tag_name)}</b>${files.map((f) => `<a href="${esc(f.browser_download_url)}" rel="noreferrer noopener" target="_blank">${esc(f.name)} · ${(f.size / 1048576).toFixed(1)} MiB</a>`).join("")}
-        <label>核对已下载的文件<input id="verifyAsset" type="file" accept=".zip,.apk,.ipa"></label>
-        <small id="verifyResult"></small>`;
+      const target = files.find(f => f.name === updateInfo.asset);
+      const ready = release.available && target && /^sha256:[0-9a-f]{64}$/i.test(target.digest);
+      result.innerHTML = `<b>${release.available ? "发现新版本" : "当前无需更新，最新正式版"} ${esc(release.tag_name)}</b>
+        ${ready ? `<button id="installUpdate" class="primary">下载并安装 · ${(target.size/1048576).toFixed(1)} MiB</button>` : ""}
+        <small role="status" id="installState"></small>
+        <details><summary>手动下载与校验</summary><div class="stack">
+        ${files.map((f) => `<a href="${esc(f.browser_download_url)}" rel="noreferrer noopener" target="_blank">${esc(f.name)} · ${(f.size / 1048576).toFixed(1)} MiB</a>`).join("")}
+        <label>核对已下载的文件<input id="verifyAsset" type="file"></label>
+        <small id="verifyResult"></small></div></details>`;
+      const install = $("#installUpdate"), status = $("#installState");
+      if (install) {
+        install.disabled = !!installing;
+        if (installing) status.textContent = "正在下载并校验…";
+        install.onclick = async () => {
+          if (installing) return;
+          install.disabled = button.disabled = true;
+          status.textContent = "正在下载并校验…";
+          try {
+            installing = pending.then(() => request("/updates/install", release.tag_name));
+            await installing;
+            let text = "安装完成。请退出并重新打开知晴，题库和进度会保留。";
+            if (updateInfo.installer) text = "校验通过，请在系统安装器中确认。";
+            else {
+              installedTag = release.tag_name;
+              lastRelease = null;
+              clearTimeout(updateTimer);
+            }
+            if (updateInfo.installer === "android") location.href = "/updates/android-install";
+            document.body.classList.remove("has-update");
+            const visibleStatus = $("#installState");
+            if (visibleStatus && modal.open) visibleStatus.textContent = text;
+            else toast(text);
+          } catch (e) {
+            const visibleStatus = $("#installState");
+            if (visibleStatus && modal.open) visibleStatus.textContent = e.message;
+            else toast(e.message);
+          } finally {
+            installing = null;
+            if ($("#installUpdate")) $("#installUpdate").disabled = !!installedTag;
+            if ($("#releaseInfo")) $("#releaseInfo").disabled = !!installedTag;
+          }
+        };
+      }
       const verdict = $("#verifyResult");
       $("#verifyAsset").onchange = async (e) => {
         const file = e.target.files[0],
@@ -343,6 +413,15 @@ function diagnostics() {
           verdict.textContent = "无法完成校验，请检查设备内存";
         }
       };
+  }
+  button.disabled = !!installing;
+  if (lastRelease || installedTag) showRelease(lastRelease);
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      lastRelease = JSON.parse(await request("/updates/latest", ""));
+      document.body.classList.toggle("has-update", lastRelease.available);
+      if (result.isConnected) showRelease(lastRelease);
     } catch {
       logEvent("检查更新失败", 0);
       result.textContent = "无法读取 GitHub 正式版，请稍后重试";

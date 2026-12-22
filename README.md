@@ -4,6 +4,22 @@
 
 ![知晴首页](docs/home.png)
 
+## 夸克网盘题库
+
+使用知晴 v1.1.0 或更高版本，在本机客户端打开「导入 → 链接导入 → 夸克网盘」。选题库或粘贴分享文本，用夸克 App 扫码确认，也可以在自己的设备上粘贴夸克网盘 Cookie。点击「转存下载并导入」。下表链接自带提取码。
+
+| 题库 | 去重题数 | 分享链接 | 提取码 |
+| --- | ---: | --- | --- |
+| 行测真题 | 3,370 | [夸克下载](https://pan.quark.cn/s/62efd9b61945?pwd=0nnL) | `0nnL` | <!-- bank:errrc-xingce -->
+| 黄冈全优卷初中版 | 2,092 | [夸克下载](https://pan.quark.cn/s/2eaceb4cf5fd?pwd=UdAM) | `UdAM` | <!-- bank:course-huanggang -->
+| 初中语数英精选 | 1,947 | [夸克下载](https://pan.quark.cn/s/566d2bc10e0c?pwd=i48H) | `i48H` | <!-- bank:junior-picks -->
+| 哈工大计算机复试资料题库 | 1,127 | [夸克下载](https://pan.quark.cn/s/1f054e114d88?pwd=8sW0) | `8sW0` | <!-- bank:hit-cs-retest -->
+| 考研英语一真题 | 805 | [夸克下载](https://pan.quark.cn/s/a228aa6e4cbe?pwd=dK1x) | `dK1x` | <!-- bank:esq-0e3c23eb01a6d00cde898de1 -->
+| 考研英语二真题 | 720 | [夸克下载](https://pan.quark.cn/s/60fafe2b81d7?pwd=3jhW) | `3jhW` | <!-- bank:esq-a6de3009b6fe1283f0825854 -->
+<!-- quark-banks:end -->
+
+支持单个 ZIP、JSON 或 ESQ 文件，最大 64 MiB。转存目录为夸克网盘 `/知晴题库/分享ID`，本人分享直接下载。退出登录不会删除网盘文件。登录信息仅在本机进程内存中保留 30 分钟，可提前退出。下载和使用请遵守各题库原始许可。
+
 ## 按资料出处找题
 
 在书架可输入原始资料名找题库。题库、错题和收藏页默认不限出处。点选多个出处标签可合并查看题目，点 × 可逐个移除。也可以点右侧「共 N 份」搜索并连续勾选资料，或把文件名、题号和知识点用空格分隔搜索。筛选会作用到列表练习、组卷与 PDF 选题。题库 JSON 的题目字段 `ocrSource` 对应 Excel 模板 X 列「资料出处」，旧版模板仍能导入。已经导入的旧题库需要更新到带出处的版本。
@@ -28,7 +44,7 @@
 
 在两台设备上导入同一版本的题库，先校准系统时间。打开「设置 → 局域网同步」，在一端选择本机的局域网地址生成一次性配对码，在另一端粘贴并确认。配对码包含临时密钥，请只交给自己的设备，3 分钟内有效。默认不监听局域网，关闭配对窗口即停止等待。只交换这本题库的记录版本与有变化的逐题进度、错题、笔记、收藏、生词及普通练习断点。同条记录以较晚更新时间为准。同步中断可重新配对。历史试卷、双人 PK、限时考试、题库文件和模型设置不参与同步。
 
-「设置 → 更新与诊断」由用户触发，显示 GitHub 最新正式版并按发行文件的大小与 SHA-256 核验选中的本地文件，不自动安装。诊断只记录本次运行最近 50 条事件的类别、时间和状态码以及汇总数量。
+桌面版和 Android ARM64 在启动时及每 6 小时检查一次 GitHub 正式版，发现新版会在「设置」提醒。可在「设置 → 更新与诊断」关闭自动检查或手动检查。点击「下载并安装」后，程序按系统选择发行文件，并复核版本、大小和 SHA-256。Windows x64、Linux x64 便携版和 AppImage 在原目录保留一份旧程序，退出并重新打开后使用新版。macOS、Linux 系统包和 Android 交给系统安装器确认。网页服务、iOS 和其他平台请手动更新。诊断只记录本次运行最近 50 条事件的类别、时间和状态码以及汇总数量。
 
 ## 快速开始
 
@@ -158,7 +174,7 @@ python scripts/pack.py dist/errrc-xingce
 
 ## 从源码运行
 
-使用 Go 1.25.1 或以上。桌面版采用 Windows 的 go-webview2 和 Linux / macOS 的 webview_go。Linux 需要 C++ 编译器、pkg-config、GTK 3 和 WebKitGTK 4.1 开发包。macOS 需要 Xcode 命令行工具。前端随 Go 嵌入，无需 Node、Rust、Tao 或 Wry。
+使用 Go 1.25.5 或以上。桌面版采用 Windows 的 go-webview2 和 Linux / macOS 的 webview_go。Linux 需要 C++ 编译器、pkg-config、GTK 3 和 WebKitGTK 4.1 开发包。macOS 需要 Xcode 命令行工具。前端随 Go 嵌入，无需 Node、Rust、Tao 或 Wry。
 
 ```sh
 go run .
@@ -213,7 +229,7 @@ python scripts/pack.py dist/errrc-xingce
 
 ## 构建和发布
 
-[Release](.github/workflows/release.yml) 在推送 `v*` 标签时生成版本包。所有平台成功且归档通过检查后，才会上传 GitHub Release 和 `SHA256SUMS`。带连字符的版本标为预发布。手动选择分支运行只生成 Actions 构件，适合试打包。
+版本号统一维护在 [version.go](version.go)，运行 `go-quiz -version` 可查看。发布前先更新 `AppVersion`，标签必须与代码中的 `v<版本号>` 一致。[Release](.github/workflows/release.yml) 在推送 `v*` 标签时生成版本包。所有平台成功且归档通过检查后，才会上传 GitHub Release 和 `SHA256SUMS`。手动选择分支运行只生成 Actions 构件，适合试打包。
 
 - `desktop` 提供 Windows x64 ZIP、Linux x64 压缩包、DEB、RPM、AppImage，以及 macOS Intel 和 Apple 芯片版 DMG、PKG、压缩包。Linux 需要 GTK3 和 WebKitGTK 4.1。
 - `cli` 包含 Linux、Windows、macOS 的命令行与网页服务。Linux 另有 32 位及 ARM 版本。

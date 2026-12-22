@@ -1,14 +1,18 @@
 module github.com/guohuiyuan/go-quiz
 
-go 1.25.1
+go 1.25.5
 
 require (
 	github.com/Ghibranalj/webview_go v0.0.0-20251019170756-f933bf214be3
+	github.com/google/uuid v1.6.0
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/richardlehane/mscfb v1.0.6
 	github.com/signintech/gopdf v0.39.1
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/xuri/excelize/v2 v2.10.1
+	github.com/zhangjingwei/kuake_cli v1.6.0
+	golang.org/x/mod v0.32.0
 	golang.org/x/sys v0.41.0
 	golang.org/x/text v0.34.0
 	modernc.org/sqlite v1.46.1
@@ -16,7 +20,6 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/jchv/go-winloader v0.0.0-20250406163304-c1995be93bd1 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect

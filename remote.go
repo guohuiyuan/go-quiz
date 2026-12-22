@@ -344,7 +344,7 @@ type remotePreview struct {
 }
 
 // Cache only the most recent preview, and install exactly the bytes reviewed.
-func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
+func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLogin) {
 	var mu sync.Mutex
 	var preview *remotePreview
 	var expiry *time.Timer
@@ -359,15 +359,33 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 		writeJSON(w, map[string]string{"mirror": mirror})
 	})
 	mux.HandleFunc("POST /remote/preview", func(w http.ResponseWriter, r *http.Request) {
-		var input struct{ URL, Mirror string }
+		var input struct{ URL, Mirror, QuarkSession, Passcode string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10)).Decode(&input) != nil {
 			http.Error(w, "链接无效", 400)
 			return
 		}
-		link, err := resolveLink(input.URL, input.Mirror)
-		if err != nil {
-			http.Error(w, err.Error(), 400)
-			return
+		var link remoteLink
+		var err error
+		loader := fetch
+		if strings.HasPrefix(input.URL, "https://pan.quark.cn/") {
+			if drive == nil || input.Mirror != "" {
+				http.Error(w, "夸克导入仅支持本机直连", http.StatusForbidden)
+				return
+			}
+			cookie := drive.lookup(input.QuarkSession)
+			if cookie == "" {
+				http.Error(w, "请先登录夸克，登录后 30 分钟内有效", http.StatusUnauthorized)
+				return
+			}
+			loader = func(ctx context.Context, _ remoteLink, _ int64) ([]byte, error) {
+				return downloadQuark(ctx, newDrive(ctx, cookie), cookie, input.URL, input.Passcode)
+			}
+		} else {
+			link, err = resolveLink(input.URL, input.Mirror)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
 		}
 		select {
 		case busy <- struct{}{}:
@@ -376,7 +394,12 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc) {
 			http.Error(w, "正在下载，请稍后重试", http.StatusConflict)
 			return
 		}
-		opts, err := s.remoteOptions(r.Context(), link, fetch)
+		opts, err := s.remoteOptions(r.Context(), link, loader)
+		if errors.Is(err, errQuarkAuth) {
+			drive.drop(input.QuarkSession)
+			http.Error(w, err.Error(), http.StatusUnauthorized)
+			return
+		}
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return

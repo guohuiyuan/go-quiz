@@ -1324,4 +1324,4 @@ try {
   document.documentElement.classList.toggle("no-petals", localStorage.getItem("hidePetals") === "true");
 } catch {}
 initToy();
-load().catch((e) => (main.textContent = e.message));
+load().then(initUpdates).catch((e) => (main.textContent = e.message));

@@ -130,7 +130,7 @@ func TestRemotePreview(t *testing.T) {
 			t.Fatalf("bad request %+v", link)
 		}
 		return data, nil
-	})
+	}, nil)
 	call := func(endpoint, body string, code int) string {
 		t.Helper()
 		req := httptest.NewRequest("POST", "/remote/"+endpoint, strings.NewReader(body))

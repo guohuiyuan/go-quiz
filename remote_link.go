@@ -194,7 +194,7 @@ func downloadBank(ctx context.Context, link remoteLink, limit int64) ([]byte, er
 	if err != nil {
 		return nil, errBadLink
 	}
-	req.Header.Set("User-Agent", "GoQuiz/1.0 (public question bank import)")
+	req.Header.Set("User-Agent", "GoQuiz/"+AppVersion+" (public question bank import)")
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	defer transport.CloseIdleConnections()
 	transport.ResponseHeaderTimeout = 35 * time.Second

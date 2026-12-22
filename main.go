@@ -114,11 +114,15 @@ func (s store) router(host string) http.Handler {
 	mux := http.NewServeMux()
 	s.profileRoutes(mux)
 	s.excelRoutes(mux)
+	var drive *quarkLogin
 	if strings.HasPrefix(host, "127.0.0.1:") || host == "localhost" {
+		drive = &quarkLogin{}
+		drive.routes(mux)
+		s.updateRoutes(mux, newUpdater(platformTarget()))
 		s.learningRoutes(mux)
 		s.syncRoutes(mux)
 	}
-	s.remoteRoutes(mux, downloadBank)
+	s.remoteRoutes(mux, downloadBank, drive)
 	mux.HandleFunc("POST /packages", s.packagesHandler)
 	mux.HandleFunc("POST /pdf/{id}", s.pdfHandler)
 	mux.HandleFunc("GET /font-license", func(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +273,7 @@ func (s store) router(host string) http.Handler {
 			http.Error(w, "拒绝跨站访问", http.StatusForbidden)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 		mux.ServeHTTP(w, r)
@@ -294,7 +298,13 @@ func main() {
 	out := flag.String("out", "dist", "output folder")
 	licensed := flag.Bool("licensed", false, "confirm separate permission to package ERRRC data (CLI export only)")
 	publicHost := flag.String("public-host", "", "server only: bind all interfaces and require this exact Host header")
+	version := flag.Bool("version", false, "print the application version")
 	flag.Parse()
+	if *version {
+		fmt.Println("go-quiz v" + AppVersion)
+		return
+	}
+	nativeDesktop = !*serve
 	if flag.NArg() > 0 && isRecording(flag.Arg(0)) {
 		filename, err := listeningTemplate(flag.Args())
 		reportListeningTemplate(filename, err)

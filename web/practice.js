@@ -518,7 +518,7 @@ function appSettings() {
     ${checkField("blossoms", "首页飘落樱花", !document.documentElement.classList.contains("no-petals"))}
     ${ready && !solo ? link("profile", "个人资料", nickname) : ""}
     ${ready ? link("prefs", "练习设置", "字号、答题偏好与考试倒计时") : ""}
-    ${localStudy() ? (ready ? link("learn:pair", "局域网同步") : "") + link("learn:diagnose", "更新与诊断") : ""}
+    ${localStudy() ? (ready ? link("learn:pair", "局域网同步") : "") + link("learn:diagnose", "更新与诊断", installedTag ? "重新打开以使用 " + installedTag : lastRelease?.available ? "发现新版 " + lastRelease.tag_name : updateInfo?.version) : ""}
     ${!solo ? `<div class="creator-setting">
       ${checkField("platformPackaging", "按平台打包", platformPackaging)}
       <small>开启后可在这里打包题库、导出平台作品</small>

@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click(a, "settings")
         click(a, "learn:diagnose")
         a.route(
-            "https://api.github.com/repos/guohuiyuan/go-quiz/releases/latest",
+            "**/updates/latest",
             lambda route: route.fulfill(
                 headers={"Access-Control-Allow-Origin": "*"},
                 json=dict(
@@ -97,6 +97,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
             ),
         )
         a.click("#releaseInfo")
+        a.locator("#releaseList summary").click()
         a.set_input_files(
             "#verifyAsset",
             {"name": "test.zip", "mimeType": "application/zip", "buffer": b"abc"},
@@ -107,7 +108,35 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
             {"name": "test.zip", "mimeType": "application/zip", "buffer": b"xyz"},
         )
         expect(a.locator("#verifyResult")).to_contain_text("失败")
-        print("Pairing, resume, word deletion and mocked release integrity OK")
+        click(a, "close")
+        click(a, "import")
+        a.click("#quarkTab")
+        expect(a.locator("#readLink")).to_be_disabled()
+        assert a.locator("#quarkBank option").count() >= 7
+        a.fill("#bankUrl", "链接：https://pan.quark.cn/s/abcdef123456 提取码：aB12")
+        expect(a.locator("#quarkCode")).to_have_value("aB12")
+        expect(a.locator("#mirrorSettings")).not_to_be_visible()
+        a.route("**/quark/login", lambda route: route.fulfill(json={"session": "mock"}))
+        a.locator("#quarkLogin summary").click()
+        a.fill("#quarkCookie", "session=mock")
+        a.click("#loginDrive")
+        expect(a.locator("#quarkAccount")).to_be_visible()
+        expect(a.locator("#quarkCookie")).to_have_value("")
+        expect(a.locator("#readLink")).to_be_enabled()
+        a.click("#logoutDrive")
+        expect(a.locator("#scanDrive")).to_be_visible()
+        expect(a.locator("#readLink")).to_be_disabled()
+        a.route("**/quark/qr", lambda route: route.fulfill(json={"key":"test","png":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="}))
+        a.route("**/quark/poll", lambda route: route.fulfill(json={"session": "scan"}))
+        a.click("#scanDrive")
+        expect(a.locator("#qrBox")).to_be_visible()
+        expect(a.locator("#quarkAccount")).to_be_visible()
+        a.click("#logoutDrive")
+        expect(a.locator("#scanDrive")).to_be_visible()
+        a.click("#officialRepo")
+        expect(a.locator("#readLink")).to_be_enabled()
+        expect(a.locator("#quarkForm")).not_to_be_visible()
+        print("Pairing, resume, word deletion, mocked release integrity and Quark sign in/out OK")
         browser.close()
     finally:
         for s in servers:

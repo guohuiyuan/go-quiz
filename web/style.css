@@ -653,6 +653,11 @@ nav .on {
   border: 1px solid var(--pink);
   font-weight: 700;
 }
+.has-update [data-action=settings] { position:relative; }
+.has-update [data-action=settings]::after {
+  content:""; position:absolute; top:-4px; right:-4px; width:11px; height:11px;
+  border:2px solid var(--card); border-radius:50%; background:#e02939;
+}
 .tools .settings-open:hover:enabled { background:#ff91b0; color:#391228; }
 .tools { white-space: nowrap; }
 @media (min-width:761px) and (max-width:960px) {
@@ -1285,6 +1290,12 @@ html {
   }
 }
 
+#qrBox { text-align:center; }
+#qrBox img { display:block; margin:auto; max-width:100%; height:auto; border-radius:10px; }
+#quarkLogin details { padding:8px 0; }
+#quarkLogin details summary { cursor:pointer; color:var(--accent); }
+#quarkLogin details[open] > * { margin-block:8px; }
+#quarkLogin details button { width:100%; }
 .import-box [hidden] {
   display: none;
 }

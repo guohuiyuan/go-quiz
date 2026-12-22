@@ -1,4 +1,38 @@
 // Loaded by the desktop and local web app only.
+let quarkSession = "";
+const quarkBanks = [
+  [
+    "https://pan.quark.cn/s/62efd9b61945?pwd=0nnL",
+    "行测真题"
+  ],
+  [
+    "https://pan.quark.cn/s/2eaceb4cf5fd?pwd=UdAM",
+    "黄冈全优卷初中版"
+  ],
+  [
+    "https://pan.quark.cn/s/566d2bc10e0c?pwd=i48H",
+    "初中语数英精选"
+  ],
+  [
+    "https://pan.quark.cn/s/1f054e114d88?pwd=8sW0",
+    "哈工大计算机复试资料题库"
+  ],
+  [
+    "https://pan.quark.cn/s/a228aa6e4cbe?pwd=dK1x",
+    "考研英语一真题"
+  ],
+  [
+    "https://pan.quark.cn/s/60fafe2b81d7?pwd=3jhW",
+    "考研英语二真题"
+  ]
+];
+function quarkURL(text) {
+  const match = text.match(/https:\/\/pan\.quark\.cn\/s\/[\w-]+(?:\?[^\s，。】]*)?/);
+  if (!match) return null;
+  const url = new URL(match[0]);
+  return { url: url.origin + url.pathname,
+    code: url.searchParams.get("pwd") || text.match(/(?:提取码|密码)\s*[:：]?\s*([a-z0-9]{4})/i)?.[1] || "" };
+}
 async function openImport() {
   const repo = "https://github.com/guohuiyuan/go-quiz-banks";
   const proxy = "https://gh-proxy.com/";
@@ -15,12 +49,28 @@ async function openImport() {
  </div>
  <div id="onlineForm" class="stack">
  <div id="linkFields" class="stack">
- <label>仓库链接<input id="bankUrl" type="text" placeholder="https://github.com/guohuiyuan/go-quiz-banks" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false"></label>
+ <label>题库链接<input id="bankUrl" type="text" placeholder="粘贴夸克分享、GitHub 或 Gitee 链接" inputmode="url" maxlength="4096" autocomplete="off" spellcheck="false"></label>
  <div class="row wrap shortcuts"><small>快捷填入</small>
+ ${localStudy() ? '<button id="quarkTab" class="compact on">夸克网盘</button>' : ""}
  <button id="officialRepo" class="compact on">知晴题库仓库</button>
  <button id="english1" class="compact">考研英语一</button><button id="english2" class="compact">考研英语二</button>
  </div>
- <small>英语题库来自 wssfk12138 的开源项目，按原许可使用。粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON、ESQ 或 ZIP 链接。</small>
+ <div class="stack" id="quarkForm" hidden>
+ ${select("quarkBank", "夸克题库", [["","使用粘贴的链接"], ...quarkBanks])}
+ <label>提取码<input id="quarkCode" maxlength="4" autocomplete="off" placeholder="链接带码时自动填写"></label>
+ <div id="quarkLogin" class="stack">
+ <small>登录仅在本机内存保留 30 分钟，直连夸克。</small>
+ <button id="scanDrive" class="on">扫码登录夸克</button>
+ <div id="qrBox" hidden><img width="220" height="220" alt="夸克登录二维码"><small>使用夸克 App 扫码并在手机上确认</small></div>
+ <details><summary>使用 Cookie 登录</summary>
+ <label>夸克网盘 Cookie<input id="quarkCookie" type="password" autocomplete="off" maxlength="16384" spellcheck="false" placeholder="仅在自己的设备上粘贴"></label>
+ <small>请勿向他人提供 Cookie。</small>
+ <button id="loginDrive" class="on">登录夸克</button></details>
+ </div>
+ <div id="quarkAccount" class="split" hidden><b>夸克已登录</b><button id="logoutDrive" class="compact">退出登录</button></div>
+ <small>支持单个 ZIP、JSON 或 ESQ 文件。导入时转存到夸克「知晴题库」，本人分享直接下载。</small>
+ </div>
+ <small id="repoHint">英语题库来自 wssfk12138 的开源项目，按原许可使用。粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON、ESQ 或 ZIP 链接。</small>
  <div class="stack" id="mirrorSettings">
  ${select(
    "mirror",
@@ -61,13 +111,96 @@ async function openImport() {
     online = $("#onlineTab");
   let batch = null,
     controller = null,
-    committing = false;
+    committing = false,
+    useQuark = false;
+  const code = $("#quarkCode"), cookie = $("#quarkCookie"), bankPick = $("#quarkBank");
+  function account() {
+    $("#quarkLogin").hidden = !!quarkSession;
+    $("#quarkAccount").hidden = !quarkSession;
+    read.disabled = useQuark && !quarkSession;
+    if (useQuark) read.textContent = "转存下载并导入";
+  }
+  let scan = 0;
+  function stopScan() {
+    scan++;
+    if ($("#qrBox")) {
+      $("#qrBox").hidden = true;
+      $("#qrBox img").removeAttribute("src");
+    }
+  }
+  $("#scanDrive").onclick = async (e) => {
+    const button = e.currentTarget;
+    stopScan();
+    const active = scan;
+    const current = () => scan === active && button.isConnected && modal.open;
+    button.disabled = true;
+    message("正在获取二维码…");
+    try {
+      const {key,png} = JSON.parse(await request("/quark/qr",""));
+      if (!current()) return;
+      message();
+      $("#qrBox img").src = "data:image/png;base64," + png;
+      $("#qrBox").hidden = false;
+      button.textContent = "刷新二维码";
+      button.disabled = false;
+      $("#qrBox").scrollIntoView({block:"nearest"});
+      while (current()) {
+        await new Promise(resolve => setTimeout(resolve, 2200));
+        if (!current()) return;
+        const result = JSON.parse(await request("/quark/poll", key));
+        if (!current()) return;
+        if (result.session) {
+          quarkSession = result.session;
+          cookie.value = "";
+          stopScan();
+          account();
+          message("已登录夸克");
+          return;
+        }
+      }
+    } catch (err) {
+      if (current()) { message(err.message,true); stopScan(); }
+    } finally { button.disabled = false; }
+  };
+  $("#loginDrive").onclick = async (e) => {
+    stopScan();
+    const button = e.currentTarget;
+    if (!cookie.value.trim()) return message("请先填写 Cookie", true);
+    button.disabled = true;
+    message("正在登录夸克…");
+    try {
+      const response = await request("/quark/login", cookie.value);
+      quarkSession = JSON.parse(response).session;
+      if (button.isConnected) { account(); message(); }
+    } catch (err) {
+      if (button.isConnected) message(err.message, true);
+    } finally {
+      cookie.value = "";
+      button.disabled = false;
+    }
+  };
+  $("#logoutDrive").onclick = async () => {
+    const session = quarkSession;
+    quarkSession = "";
+    reset(true);
+    try { await request("/quark/logout", session); }
+    catch { message("本页已退出，服务端会话将在 30 分钟内过期", true); }
+  };
+  function selectQuark(value) {
+    input.value = value;
+    code.value = quarkURL(value)?.code || "";
+    bankPick.value = value;
+    reset(true);
+  }
+  bankPick.onchange = () => selectQuark(bankPick.value);
+  if ($("#quarkTab")) $("#quarkTab").onclick = () => selectQuark(quarkURL(input.value)?.url ? input.value : quarkBanks[0][0]);
+  code.oninput = () => reset(true);
   function message(s = "", error = false) {
     notice.hidden = !s;
     notice.textContent = s;
     notice.classList.toggle("wrong", error);
   }
-  function reset() {
+  function reset(force = false) {
     if (committing) return;
     controller?.abort();
     controller = null;
@@ -83,12 +216,18 @@ async function openImport() {
       /^(?:https?:\/\/)?(?:(?:www\.)?gitee\.com|raw\.giteeusercontent\.com)\//i.test(
         input.value.trim(),
       );
-    $("#mirrorSettings").hidden = gitee;
+    useQuark = localStudy() && (force === true || !!quarkURL(input.value));
+    $("#quarkForm").hidden = !useQuark;
+    $("#repoHint").hidden = useQuark;
+    $("#mirrorSettings").hidden = gitee || useQuark;
+    if (!useQuark) { cookie.value = ""; stopScan(); }
+    account();
     $("#customRow").hidden = route.value !== "custom";
     $("#proxyNote").hidden = !route.value;
   }
   function tab(useFile) {
     reset();
+    stopScan();
     local.setAttribute("aria-pressed", String(useFile));
     online.setAttribute("aria-pressed", String(!useFile));
     $("#onlineForm").hidden = useFile;
@@ -104,6 +243,8 @@ async function openImport() {
   local.onclick = () => tab(true);
   online.onclick = () => tab(false);
   input.oninput = () => {
+    code.value = quarkURL(input.value)?.code || "";
+    bankPick.value = quarkBanks.find(([url]) => url === input.value.trim())?.[0] || "";
     if (input.value.trim().startsWith(proxy + "https://")) {
       input.value = input.value.trim().slice(proxy.length);
       route.value = proxy;
@@ -123,7 +264,7 @@ async function openImport() {
     input.value = repo;
     reset();
   };
-  modal.addEventListener("close", () => controller?.abort(), { once: true });
+  modal.addEventListener("close", () => { cookie.value = ""; scan++; controller?.abort(); }, { once: true });
   function showResults(items, confirm = false) {
     const n = items.filter((item) => !item.error).length;
     const status = {
@@ -145,12 +286,12 @@ async function openImport() {
      ${confirm ? '<small class="wrong">更新会清除有变化的题库中的当前练习与历史试卷，保留统计、错题、收藏、笔记和难度。其他题库不受影响。</small>' : ""}`;
     read.textContent = confirm ? "确认更新并全部导入" : "完成";
     read.onclick = confirm ? () => commit() : () => modal.close();
-    $("#sourceLabel").textContent = $("#mirrorSettings").hidden
+    $("#sourceLabel").textContent = useQuark ? "夸克网盘" : $("#mirrorSettings").hidden
       ? "Gitee 直连"
       : route.value === "custom"
         ? prefix.value
         : route.selectedOptions[0].text;
-    $("#sourcePath").textContent = input.value.trim().split(/[?#]/)[0];
+    $("#sourcePath").textContent = quarkURL(input.value)?.url || input.value.trim().split(/[?#]/)[0];
     $("#linkFields").hidden = true;
     $("#linkSummary").hidden = false;
     preview.hidden = false;
@@ -170,6 +311,8 @@ async function openImport() {
       prefix.focus();
       return message("请填写镜像前缀。", true);
     }
+    const share = useQuark && quarkURL(input.value);
+    if (useQuark && !share) return message("请粘贴有效的夸克分享链接", true);
     const task = new AbortController();
     controller = task;
     read.textContent = "取消加载";
@@ -178,9 +321,13 @@ async function openImport() {
       const res = await fetch("/remote/preview", {
         method: "POST",
         headers: { "X-Quiz": "1" },
-        body: JSON.stringify({ url: input.value.trim(), mirror }),
+        body: JSON.stringify(share ? {url:share.url, passcode:code.value.trim(), quarkSession} : { url: input.value.trim(), mirror }),
         signal: task.signal,
       });
+      if (share && res.status === 401 && controller === task) {
+        quarkSession = "";
+        account();
+      }
       if (!res.ok) throw Error(await res.text());
       const result = await res.json();
       if (controller !== task || !preview.isConnected) return;
