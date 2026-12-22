@@ -1757,13 +1757,17 @@ body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inse
 
 .run-tools { flex-wrap: nowrap; gap: 7px; }
 .run-tools button { white-space: nowrap; padding: 8px 11px; font-weight: 650; }
+.run-tools [data-action="switchMode"] { gap: 5px; }
+.mode-list { display: grid; gap: 7px; }
+.mode-list strong { font-size: 14px; color: var(--muted); }
+.mode-list strong:not(:first-child) { margin-top: 6px; }
 .mode-list button {
   display: grid;
   grid-template-columns: 1fr auto;
   justify-items: start;
   text-align: left;
-  gap: 2px;
-  padding: 11px 15px;
+  gap: 0 6px;
+  padding: 7px 13px;
 }
 .mode-list small { grid-column: 1; font-weight: 400; }
 .mode-list [aria-pressed="true"] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
@@ -1775,6 +1779,9 @@ body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inse
 }
 @media (max-width: 960px) {
   .run-tools button { padding-inline: 8px; font-size: 14px; }
+}
+@media (max-width: 375px), (min-width: 761px) and (max-width: 960px) {
+  .mode-prefix { display: none; }
 }
 @media (max-width: 360px), (min-width: 761px) and (max-width: 900px) {
   .run-tools svg { display: none; }

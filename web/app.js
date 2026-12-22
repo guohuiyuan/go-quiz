@@ -675,8 +675,9 @@ function start(mode, ids, options = {}) {
     revealed: {},
     started: Date.now(),
     ...options,
+    instant: style === "instant",
     randomOptions:
-      (options.whole ? !!options.shuffle : !!state.settings.shuffle) && mode !== "exam" && !isReading({ mode }),
+      (options.whole ? !!options.shuffle : !!state.settings.shuffle) && mode !== "exam",
     pos: 0,
     self: {},
     picks: {},
@@ -702,11 +703,11 @@ function record(q, a, correct = matchesAnswer(q, a)) {
   }
   p.last = q.options?.length ? a : true;
 }
-function finish() {
+function finish(submitDrafts = false) {
   const r = state.run;
   if (!r || r.finished) return;
   if (r.pk && !r.pk.first) return nextPlayer(r);
-  if (deferred(r))
+  if (deferred(r) || submitDrafts)
     r.ids.forEach((i, k) => {
       if (!r.pk && !r.done[k] && !manual(items()[i])) record(items()[i], r.picks[k] || "");
       r.done[k] = true;
@@ -756,8 +757,9 @@ function question() {
     a = isReading(r) || (r.finished && !r.done[pos]) ? "" : picks[pos] || "",
     exam = deferred(r) && !r.finished,
     order = optionOrder(r, q),
+    brief = briefFeedback(r, q),
     show = r.finished || mode === "study" ||
-      (mode === "recite" ? r.revealed?.[pos] : !exam && r.done[pos]),
+      (mode === "recite" ? r.revealed?.[pos] : !exam && !brief && r.done[pos]),
     last = pos === ids.length - 1;
   if (isReading(r) && !r.finished && !r.seen?.[pos]) {
     (r.seen ??= {})[pos] = true;
@@ -771,15 +773,16 @@ function question() {
  <div class="bar"><i style="width:${(100 * (pos + 1)) / ids.length}%"></i></div><div class="box stack">
  <div class="split"><div class="row wrap"><span class="badge">${questionType(q)}</span>${r.pk && !r.finished ? scoreTag(q) : btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + tagsFor(q).map(t => `<span class="knowledge-tag" title="${esc(t.id)}">${esc(t.name)}${t.type ? " · " + topicLabels[t.type] : ""}</span>`).join(" ")}</small></div>${r.pk && !r.finished ? "" : btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
  ${(q.paper || q.ocrSource) && state.settings.source !== false ? `<small class="origin-name">${[q.paper, q.id, q.ocrSource && "出处　" + q.ocrSource].filter(Boolean).map(esc).join(" · ")}</small>` : ""}
- ${studyTools(q,r,show,order)}
+ ${studyTools(q, r, show, order, brief)}
  ${split ? `<div class="reading-split"><div class="text note" id="passage" data-index="${ids[pos]}">${rich(q.material)}</div><input type="range" id="divider" min="25" max="72" aria-label="调整阅读材料占比"><div class="stack response-pane">` : q.material ? `<details open><summary>阅读材料</summary><div class="text note">${rich(q.material)}</div></details>` : ""}
  <div class="text stem">${rich(q.stem)}</div>
  ${exam && r.done[pos] ? "<small>本题已在逐题模式提交，交卷时会保留原判分。</small>" : ""}
  ${q.options?.length ? choicesHTML(r, q, a, order, show) : writtenHTML(r, q, a, show)}
+ ${brief ? verdictHTML(r) : ""}
  ${show && q.options?.length ? `<section class="note stack explanation"><b class="${a === q.answer ? "right" : isReading(r) ? "" : "wrong"}">${isReading(r) ? "" : a === q.answer ? "回答正确　" : `${a ? "你的答案 " + displayLetters(order, a) : "未作答"}　`}正确答案 ${displayLetters(order, q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div>${order.some((v, i) => v !== i) ? `<small>解析中的原选项对应当前 ${order.map((v, i) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[v] + "→" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i]).join("、")}</small>` : ""}</section>` : ""}
  ${show && !r.pk ? `<label>我的笔记<textarea id="note" rows="2" maxlength="2000">${esc(p.note)}</textarea></label>` : ""}
  <div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
- <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div>${split ? "</div></div>" : ""}</div></div>`;
+ <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show && !brief ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div>${split ? "</div></div>" : ""}</div></div>`;
   mountStudy(q,r,scroll);
   runClock(r);
 }
@@ -1088,7 +1091,7 @@ async function act(action) {
   clearTimeout(autoAdvance);
   if (a === "learn") return learnAction(x,r,q);
   if (a in nav && view === "run" && r?.playhead && !r.finished) save();
-  if (a === "submit" && r.whole) {
+  if (r?.whole && !isReading(r) && (a === "submit" || a === "finish")) {
     const missing = r.ids.findIndex((_,i)=>!r.picks[i]);
     if (missing >= 0) {
       modal.close();
@@ -1248,7 +1251,7 @@ async function act(action) {
         : pick.includes(x)
           ? pick.replace(x, "")
           : [...pick, x].sort().join("");
-    if (!deferred(r) && q.answer.length === 1 && (r.instant ?? state.settings.instant))
+    if (q.answer.length === 1 && liveMode(r) === "instant")
       return confirmAnswer(r, q, x);
   }
   if (a === "check") {
@@ -1264,9 +1267,15 @@ async function act(action) {
   if (a === "finish" && isReading(r) && Object.values(r.picks).some(Boolean))
     return popup("结束阅读", `<p>本组还有作答记录。切回练习可以继续答题，直接结束只保留已经判过的统计。</p>
       <div class="row wrap">${btn("endReading", "结束阅读")}${btn("switchMode", "切回练习", "primary")}</div>`);
-  if (a === "finish" || a === "endReading") {
+  if (a === "finish" && !isReading(r) && !deferred(r)) {
+    const drafts = Object.keys(r.picks).filter(i => r.picks[i] && !r.done[i]);
+    if (drafts.length)
+      return popup("还有未确认的答案", `<p>有 ${drafts.length} 题已作答但未确认，可以返回检查，或一并提交。</p>
+        <div class="row wrap">${btn("jump:" + drafts[0], "返回检查")}${btn("submitDrafts", "一并提交", "primary")}</div>`);
+  }
+  if (a === "finish" || a === "endReading" || a === "submitDrafts") {
     modal.close();
-    return finish();
+    return finish(a === "submitDrafts");
   }
   if (a === "jump" || a === "prev" || a === "next") {
     modal.close();

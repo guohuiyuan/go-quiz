@@ -104,8 +104,8 @@ function mergeRecords(records) {
           pos,
           started,
           updated: time,
-          style: mode,
-          orderMode: mode === "random" ? "random" : "book",
+          style: ["verdict", "mistakes"].includes(data.style) ? data.style : mode,
+          orderMode: mode === "random" || data.orderMode === "random" ? "random" : "book",
           end: 0,
         };
         for (const k of [

@@ -198,16 +198,21 @@ function quickTools() {
     .map(([k, t]) => btn(k, t, "compact" + (k === "rank" ? " on" : "")))
     .join("")}</div>`;
 }
-const feedbackStyles = [
-  ["book", "每题确认后看答案"],
-  ["batch", "全部交卷后看答案"],
-  ["recite", "背诵 · 自己翻答案"],
-  ["study", "背题 · 直接看答案"],
+const liveModes = [
+  ["book", "逐题确认", "确认本题后看答案和解析"],
+  ["instant", "点选即判", "单选、判断点选即提交，其他题需确认"],
+  ["verdict", "只判对错", "确认后只看对错，按需展开解析"],
+  ["mistakes", "错题解析", "确认后只在答错时自动展开解析"],
+  ["batch", "整组交卷", "做完整组，交卷后统一看答案"],
+  ["recite", "背诵模式", "先回忆，再翻看答案"],
+  ["study", "背题模式", "直接对照答案和解析"],
 ];
+const feedbackStyles = liveModes.map(([key, name]) => [key, name]);
 function defaultStyle(mode) {
-  return ["book", "random"].includes(mode)
-    ? state.settings.feedback || "book"
-    : mode;
+  if (mode !== "book" && mode !== "random") return mode;
+  const { feedback = "book", instant } = state.settings;
+  // Older versions stored one-click grading as a separate preference.
+  return feedback === "book" && instant ? "instant" : feedback;
 }
 const topicLabels = {
   conceptual: "概念", procedural: "步骤", reasoning: "推理",
@@ -297,7 +302,7 @@ function modeFields(mode, pool) {
     [["", "不限题型"], ...questionTypes(pool).map((t) => [t, t])],
     "",
   );
-  return `<div class="fields">${kind}${mode === "exam" ? "<small>限时作答，交卷后显示答案</small>" : select("feedback", "答案显示", feedbackStyles, defaultStyle(mode))}</div>`;
+  return `<div class="fields">${kind}${mode === "exam" ? "<small>限时作答，交卷后显示答案</small>" : select("feedback", "答题模式", feedbackStyles, defaultStyle(mode))}</div>`;
 }
 function awaitingGrade(r, k) {
   return !!(r.done[k] && r.picks[k] && manual(items()[r.ids[k]]) && r.self?.[k] == null);
@@ -414,7 +419,7 @@ function choicesHTML(r, q, a, order, show) {
             : "";
       const content = `<span class="letter">${letters[i]}</span><span class="text">${rich(q.options[v])}</span>`;
       const choice = btn("pick:" + l, content, "choice " + style);
-      const exclude = state.settings.exclude && !show && !isReading(r);
+      const exclude = state.settings.exclude && !show && !isReading(r) && !r.done[r.pos];
       if (diagrams) {
         const zoom = '<button type="button" class="zoom-option compact flat" aria-label="放大选项 ' + letters[i] + '">放大</button>';
         return '<div class="diagram-option">' + choice + zoom +
@@ -455,44 +460,50 @@ function confirmAnswer(r, q, a) {
 function checkField(name, label, enabled) {
   return `<label class="toggle"><input id="${name}" type="checkbox" ${enabled ? "checked" : ""}>${label}</label>`;
 }
-const liveModes = [
-  ["book", "逐题确认", "选好后确认，再看解析"],
-  ["instant", "点选即判", "单选和判断点选即提交，多选仍需确认"],
-  ["batch", "整组交卷", "全部做完再统一查看答案"],
-  ["recite", "背诵模式", "先回忆，再手动显示答案"],
-  ["study", "背题模式", "直接对照答案和解析"],
-];
-const canSwitch = (r) => r && !r.whole && !r.finished && !r.pk && r.mode !== "exam" && !r.end;
-const liveMode = (r) =>
-  r.mode === "book" || r.mode === "random"
-    ? (r.instant ?? state.settings.instant) ? "instant" : "book"
-    : r.mode;
-
+const canSwitch = (r) => r && !r.finished && !r.pk && r.mode !== "exam" && !r.end;
+function liveMode(r) {
+  if (r.mode !== "book" && r.mode !== "random") return r.mode;
+  if (r.style === "verdict" || r.style === "mistakes") return r.style;
+  return (r.instant ?? state.settings.instant) ? "instant" : "book";
+}
+function briefFeedback(r, q) {
+  if (r.finished || !r.done[r.pos] || manual(q) || r.revealed?.[r.pos]) return false;
+  const mode = liveMode(r);
+  return mode === "verdict" || (mode === "mistakes" && rightAt(r, r.pos));
+}
+function verdictHTML(r) {
+  const correct = rightAt(r, r.pos);
+  return `<div class="split note" role="status">
+    <b class="${correct ? "right" : "wrong"}">${correct ? "回答正确" : "回答错误"}</b>
+    ${btn("reveal", "查看答案与解析", "compact")}</div>`;
+}
 function runTools(r) {
   const label = liveModes.find(([key]) => key === liveMode(r))?.[1];
   return `<div class="row run-tools">
-    ${canSwitch(r) ? btn("switchMode", label + ' <span aria-hidden="true">▾</span>', "on compact") : ""}
+    ${canSwitch(r) ? `<button class="on compact" data-action="switchMode" aria-haspopup="dialog" aria-label="切换练习模式，当前${label}">
+      <span class="mode-prefix">模式 ·</span>${label}<span aria-hidden="true">▾</span></button>` : ""}
     ${btn("prefs", "设置", "compact", "settings")}
   </div>`;
 }
 function chooseMode(r) {
   if (!canSwitch(r)) return;
-  popup("切换本组模式", `<div class="stack mode-list">
-    ${liveModes.map(([key, name, hint]) => `<button data-action="live:${key}" aria-pressed="${liveMode(r) === key}">
-      <span>${name}</span><small>${hint}</small></button>`).join("")}
-    <small>保留本组题目、当前位置和已选答案。背诵与背题不增加刷题量，已判过的题不会重复计分。</small>
+  const active = liveMode(r);
+  const group = (reading) => liveModes.filter(([mode]) => isReading({mode}) === reading)
+    .map(([key, name, hint]) => `<button data-action="live:${key}" aria-pressed="${active === key}">
+      <span>${name}</span><small>${hint}</small></button>`).join("");
+  popup("切换练习模式", `<div class="mode-list">
+    <strong>答题</strong>${group(false)}
+    <strong>复习 · 不计分</strong>${group(true)}
+    <small>保留进度和作答，已提交的题不重复计分。主观题需对照答案自评。</small>
   </div>`);
 }
 function switchMode(r, key) {
-  if (!canSwitch(r) || !liveModes.some(([k]) => k === key)) return;
-  if (liveMode(r) === key) return;
+  if (!canSwitch(r) || !liveModes.some(([k]) => k === key) || liveMode(r) === key) return;
   r.orderMode ??= r.mode === "random" ? "random" : "book";
-  const answer = key === "book" || key === "instant";
-  r.mode = answer ? r.orderMode : key;
-  r.style = answer ? "book" : key;
-  if (answer) r.instant = key === "instant";
-  if (key === "recite") r.revealed = {};
-  r.randomOptions = !!state.settings.shuffle && !isReading(r);
+  r.mode = key === "batch" || isReading({mode:key}) ? key : r.orderMode;
+  r.style = key;
+  r.instant = key === "instant";
+  r.revealed = {};
 }
 function themePicker() {
   let theme = "light";
@@ -557,12 +568,11 @@ function preferences() {
   const s = state.settings;
   const run = view === "run" ? current() : null;
   const modeField = !run
-    ? select("defaultFeedback", "顺序与随机练习默认显示", feedbackStyles, s.feedback || "book")
+    ? select("defaultFeedback", "顺序与随机练习默认模式", feedbackStyles, defaultStyle("book"))
     : canSwitch(run)
-      ? select("runFeedback", "本组模式", liveModes.map(([k,t]) => [k,t]), liveMode(run))
+      ? select("runFeedback", "本组模式", feedbackStyles, liveMode(run))
       : `<small>${run.finished ? "正在复盘" : "考试和双人 PK 交卷前不显示答案"}，可以调整阅读设置。</small>`;
   const switches = [
-    ["instant", "单选、判断点选即提交"],
     ["exclude", "显示选项排除按钮"],
     ["nextRight", "答对后自动下一题"],
     ["nextWrong", "答错后自动下一题"],
@@ -573,8 +583,9 @@ function preferences() {
     ["hideArrows", "隐藏翻页按钮，用方向键、左右滑动或答题卡翻页"],
   ];
   const visibleSwitches = switches.filter(([k]) =>
-    !run || (canSwitch(run) ? !["instant", "noteReview"].includes(k) : ["source", "hideArrows", "exclude"].includes(k))
+    !run || (canSwitch(run) ? k !== "noteReview" : ["source", "hideArrows", "exclude"].includes(k))
   );
+  const settingFor = (key) => key === "shuffle" && run?.whole ? run : s;
   const size = (field, text, base) =>
     `<label>${text}<input type="number" id="${field}" min="15" max="28" required value="${+s[field] || base}"></label>`;
   popup(
@@ -583,19 +594,22 @@ function preferences() {
  <div class="${run ? "fields" : "stack"}">${run ? themePicker() : ""}
  <label>考试倒计时<input type="date" id="deadline" value="${esc(s.date)}"></label></div>
  <div class="fields">${size("bodySize", "题目字号", 18)}${size("explainSize", "解析字号", 17)}</div>
- <div class="setting-grid">${visibleSwitches.map(([k, t, d]) => checkField(k, t, s[k] ?? d)).join("")}</div>
+ <div class="setting-grid">${visibleSwitches.map(([k, t, d]) => checkField(k, t, settingFor(k)[k] ?? d)).join("")}</div>
  <small>${run ? "保存后继续当前题。模拟考试、背诵和背题保留原选项顺序。" : "清空考试日期可关闭倒计时。"}</small>
  <div class="split">${btn("help", "使用帮助", "compact")}${run ? "" : btn("resetProgress", "重新刷题", "compact wrong")}<button type="submit" class="primary">保存设置</button></div></form>`,
   );
   modal.querySelectorAll("[data-action]").forEach((b) => (b.type = "button"));
   $("#preferences").onsubmit = async (e) => {
     e.preventDefault();
-    for (const [k] of visibleSwitches) s[k] = $("#" + k).checked;
+    for (const [k] of visibleSwitches) settingFor(k)[k] = $("#" + k).checked;
     s.date = $("#deadline").value;
-    if (!run) s.feedback = $("#defaultFeedback").value;
+    if (!run) {
+      s.feedback = $("#defaultFeedback").value;
+      delete s.instant;
+    }
     if (canSwitch(run)) {
       switchMode(run, $("#runFeedback").value);
-      run.randomOptions = !!s.shuffle && !isReading(run);
+      run.randomOptions = !!settingFor("shuffle").shuffle;
     }
     s.bodySize = +$("#bodySize").value;
     s.explainSize = +$("#explainSize").value;
@@ -1038,8 +1052,7 @@ function practiceAction(a, x, r, q) {
     case "restart":
       start(r.mode, r.ids, {
         whole:r.whole, shuffle:r.shuffle, errors:r.errors, title:r.title,
-        style: r.style || r.mode,
-        instant: r.instant,
+        style: liveMode(r),
         orderMode: r.orderMode || (r.mode === "random" ? "random" : "book"),
         minutes: r.minutes || 15,
       });
@@ -1056,7 +1069,7 @@ function practiceAction(a, x, r, q) {
     }
     case "reveal":
     case "hideAnswer":
-      if (!r.finished && r.mode === "recite") {
+      if (!r.finished && (r.mode === "recite" || briefFeedback(r, q))) {
         (r.revealed ??= {})[r.pos] = a === "reveal";
         save();
         render();

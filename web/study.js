@@ -145,7 +145,7 @@ function unitPicker(onlyAudio) {
     ${select("paperFilter", "试卷 / 年份", values(qs, "paper", "全部试卷"))}
     <div id="sectionChoice"></div><div id="unitList" class="stack"></div>
     <label class="row"><input id="unitShuffle" type="checkbox">打乱选项（题序不变）</label>
-    <small>按原题顺序练习，交卷后查看解析与分项得分。${state.run ? "开始后将替换暂存的练习。" : ""}</small>
+    <small>默认整组交卷，答题时可在右上角切换模式。${state.run ? "开始后将替换暂存的练习。" : ""}</small>
     <div class="row wrap"><button id="randomUnit">随机一篇</button><button id="startUnits" class="primary">开始练习</button></div></div>`,
   );
   const begin = (list) =>
@@ -207,6 +207,7 @@ function unitPicker(onlyAudio) {
 }
 function unitReport(r) {
   if (
+    isReading(r) ||
     r.pk ||
     (!r.ids.some(
       (i) => items()[i].unit || items()[i].audio || items()[i].points,
@@ -233,7 +234,7 @@ function unitReport(r) {
   const fmt = (n) => +n.toFixed(3);
   return `<details open class="stack"><summary>分项得分　${fmt(got)} / ${fmt(total)} 分</summary>${Array.from(scores, ([label, s]) => btn("jump:" + s.k, esc(label) + "　" + fmt(s.got) + " / " + fmt(s.total), "compact")).join("")}</details>`;
 }
-function studyTools(q, r, show, order) {
+function studyTools(q, r, show, order, brief) {
   if (r.pk) return "";
   const attempts = progress(q).attempts || [];
   return `<div class="row wrap">
@@ -241,7 +242,7 @@ function studyTools(q, r, show, order) {
     ${q.points ? "<small>" + q.points + " 分</small>" : ""}
     ${r.whole && !r.finished ? btn("learn:pause", r.pausedAt ? "继续计时" : "暂停计时", "compact") : ""}
     ${q.unit || q.audio || /[a-zA-Z]{3}/.test(q.stem + (q.material || "")) ? btn("learn:word", "摘录生词", "compact") : ""}
-    ${attempts.length && !r.end && (!deferred(r) || show || r.errors) ? `<details><summary>选择记录与历次错选</summary>${attempts.map((t) => `<p>${new Date(t.at).toLocaleDateString()} · ${t.ok && !show ? "已答对" : esc(displayLetters(order, t.choice)) + (t.ok ? " ✓" : " ×")}</p>`).join("")}</details>` : ""}
+    ${attempts.length && !r.end && !brief && (!deferred(r) || show || r.errors) ? `<details><summary>选择记录与历次错选</summary>${attempts.map((t) => `<p>${new Date(t.at).toLocaleDateString()} · ${t.ok && !show ? "已答对" : esc(displayLetters(order, t.choice)) + (t.ok ? " ✓" : " ×")}</p>`).join("")}</details>` : ""}
     </div>${show ? transcript(q) : ""}`;
 }
 function mountStudy(q, r, scroll) {
