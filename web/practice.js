@@ -354,7 +354,7 @@ const isReading = (r) => r.mode === "recite" || r.mode === "study";
 const runLabel = (r) =>
   r.pk
     ? (r.pk.first ? "玩家二" : "玩家一") + " · PK"
-    : r.title || (r.mode === "random" ? "随机练习" : modes[r.mode][0]);
+    : r.title || modes[r.mode][0];
 function runClock(r) {
   if (r.finished) return;
   function tick() {
@@ -576,7 +576,7 @@ function preferences() {
   const s = state.settings;
   const run = view === "run" ? current() : null;
   const modeField = !run
-    ? select("defaultFeedback", "顺序与自选练习默认模式", feedbackStyles, defaultStyle("book"))
+    ? select("defaultFeedback", "顺序与随机练习默认模式", feedbackStyles, defaultStyle("book"))
     : canSwitch(run)
       ? select("runFeedback", "本组模式", feedbackStyles, liveMode(run))
       : `<small>${run.finished ? "正在复盘" : "考试和双人 PK 交卷前不显示答案"}，可以调整阅读设置。</small>`;

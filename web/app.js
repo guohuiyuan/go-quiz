@@ -87,7 +87,7 @@ const nav = {
 };
 const modes = {
   book: ["顺序练习", "按章节，逐题看解析"],
-  random: ["自选练习", "可按难度或随机抽题"],
+  random: ["随机练习", "打乱题序，不重复抽题"],
   batch: ["整组对答案", "不限时，做完再看"],
   recite: ["背诵模式", "先回忆，再翻答案"],
   exam: ["模拟考试", "限时组卷，交卷评分"],
@@ -305,7 +305,7 @@ function home() {
     .join("");
   main.innerHTML = `<section class="hero">${petals()}<h1>${esc(bank.title)}</h1>
  <p>${bankSize()}</p>
- ${btn(current() ? "resume" : "setup:random", (current() ? `继续练习 · ${current().pos + 1}/${current().ids.length}` : "开始练习") + icon("arrow"), "primary")}
+ ${btn(current() ? "resume" : "setup:book", (current() ? `继续练习 · ${current().pos + 1}/${current().ids.length}` : "开始练习") + icon("arrow"), "primary")}
  <svg class="waves" viewBox="0 0 1200 65" preserveAspectRatio="none"><path opacity=".42" d="M0 13Q270 -20 620 27T1200 7V66H0Z"/><path opacity=".6" d="M0 14Q340 78 730 22T1200 27V66H0Z"/><path d="M0 29Q300 0 600 37T1200 26V66H0Z"/></svg></section>
  <div class="journal"><aside class="stack"><section class="box profile">
  <div class="identity">${solo ? avatar() : btn("profile", avatar(), "edit")}<div class="bio"><h2>${esc(nickname)}</h2><small>${personal() ? "真题自习室" : "知晴自习室"}</small></div></div>
@@ -512,7 +512,7 @@ function setup(
       ["desc", "难度从高到低"],
       ["random", "随机抽题"],
     ],
-    "original",
+    mode === "random" ? "random" : "original",
   );
   const paperCounts = fromList ? new Map() : papers;
   if (fromList) {
@@ -1151,7 +1151,7 @@ async function act(action) {
     modal.close();
     return render("home");
   }
-  if (a === "range") return setup("random", "", "all", ranges[x]);
+  if (a === "range") return setup("book", "", "all", ranges[x]);
   if (a === "setup") return setup(x);
   if (a === "filterSource") {
     toggleSource(items()[Number(x)].ocrSource);

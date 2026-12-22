@@ -22,11 +22,22 @@ def test_quiz():
     assert page.locator(".modes button").first.evaluate(
         "e=>parseFloat(getComputedStyle(e).fontSize) >= 16"
     )
+    expect(page.locator('.hero [data-action="setup:book"]')).to_be_visible()
+    expect(page.locator('.modes [data-action="setup:random"]')).to_contain_text("随机练习")
     for mode in ("book", "random", "batch", "recite", "study", "exam"):
         click("setup:" + mode)
-        expect(page.locator("#order")).to_have_value("original")
+        expect(page.locator("#order")).to_have_value("random" if mode == "random" else "original")
         expect(page.locator("#count")).to_have_value("12")
-        assert page.evaluate("choose()") == list(range(12))
+        if mode == "random":
+            # Fix the shuffle only for this call so a valid identity permutation cannot flake.
+            ids = page.evaluate("""() => {
+                const random = Math.random;
+                try { Math.random = () => 0; return choose(); }
+                finally { Math.random = random; }
+            }""")
+            assert sorted(ids) == list(range(12)) and ids != list(range(12))
+        else:
+            assert page.evaluate("choose()") == list(range(12))
         page.fill("#min", "1701")
         expect(page.locator("#count")).to_have_value("2")
         page.fill("#min", "800")
@@ -62,7 +73,7 @@ def test_quiz():
     expect(page.locator("#count")).to_have_value("10")
     assert page.evaluate("choose()") == list(range(10))
     page.fill("#min", "1701")
-    expect(page.locator('[data-action="start:random"]')).to_be_disabled()
+    expect(page.locator('[data-action="start:book"]')).to_be_disabled()
     click("close")
     click("setup:book")
     page.fill("#count", "2")
@@ -117,6 +128,16 @@ def test_pdf(url):
     click("fontLicense")
     expect(page.locator("dialog")).to_contain_text("SIL OPEN FONT LICENSE")
     click("close")
+    click("setup:random")
+    with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
+        page.click("#pdf")
+    random_ids = sent.value.post_data_json["ids"]
+    assert sorted(random_ids) == list(range(12))
+    assert dl.value.path().read_bytes().startswith(b"%PDF-")
+    click("start:random")
+    assert page.evaluate("state.run.mode") == "random"
+    assert page.evaluate("state.run.ids") == random_ids
+    click("home")
     click("setup:batch")
     with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
