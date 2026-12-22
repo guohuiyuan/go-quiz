@@ -103,24 +103,55 @@ function reset() {
   answers = [];
   picked = "";
 }
+let feed = !!host;
+let safeSnapshot = null;
+
+// Host rectangles use logical viewport pixels, before the canvas DPR transform.
+function practiceBounds(w, h, snapshot, inFeed) {
+  const area = snapshot?.safeArea;
+  const valid = area && area.right > area.left && area.bottom > area.top;
+  let bounds = valid
+    ? { left: Math.max(0, area.left), top: Math.max(0, area.top),
+        right: Math.min(w, area.right), bottom: Math.min(h, area.bottom) }
+    : { left: w * 56 / 720, top: h * 196 / 1560, right: w * 0.8, bottom: h * 0.75 };
+  // Some Feed snapshots omit the floating entry button from avoidAreas.
+  // Always keep the lower quarter free, even during the first layout or a scene change.
+  if (inFeed) bounds.bottom = Math.min(bounds.bottom, h * 0.75);
+  for (const r of snapshot?.avoidAreas || []) {
+    const { left, top, right, bottom } = bounds;
+    if (!(r.right > r.left && r.bottom > r.top) ||
+        r.left >= right || r.right <= left || r.top >= bottom || r.bottom <= top) continue;
+    const candidates = [
+      { ...bounds, bottom: r.top }, { ...bounds, top: r.bottom },
+      { ...bounds, right: r.left }, { ...bounds, left: r.right },
+    ];
+    const size = b => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
+    bounds = candidates.reduce((best, b) => size(b) > size(best) ? b : best);
+  }
+  return bounds;
+}
 function resize() {
   const w = window.innerWidth,
     h = window.innerHeight,
     d = Math.min(2, window.devicePixelRatio || 1);
+  if (!w || !h) return;
+  drag = null;
   canvas.width = Math.round(w * d);
   canvas.height = Math.round(h * d);
-  const snapshot = host && host.getSafeArea(),
-    area = snapshot && snapshot.safeArea;
-  let a = area ? area.left : 0,
-    b = area ? area.right : w;
-  for (const rect of snapshot?.avoidAreas || [])
-    if (rect.left > w * 0.65) b = Math.min(b, rect.left);
+  const area = host ? practiceBounds(w, h, safeSnapshot, feed)
+    : {left: 0, top: 0, right: w, bottom: h};
+  const span = area.bottom - area.top;
+  if (span <= 0 || area.right <= area.left) {
+    buttons = [];
+    width = 0;
+    return;
+  }
   width = 360;
-  scale = Math.max(0.1, Math.min(1.5, (b - a) / width));
+  scale = Math.min(1.5, (area.right - area.left) / width, span / 380);
   height = h / scale;
-  left = (a + b - width * scale) / 2;
-  topY = (area ? area.top : 0) / scale + 14;
-  bottom = (area ? area.bottom : h) / scale - 10;
+  left = (area.left + area.right - width * scale) / 2;
+  topY = area.top / scale + 14;
+  bottom = area.bottom / scale - (feed ? 18 : 10);
   ctx.setTransform(scale * d, 0, 0, scale * d, left * d, 0);
   draw();
 }
@@ -276,15 +307,20 @@ function button(x, y, w, h, label, fn, on = true) {
   buttons.push({ x, y, w, h, fn });
 }
 function draw() {
+  if (!width) return;
+  const contentEnd = bottom - (feed ? 66 : 0);
+  let action;
+
   ctx.fillStyle = "#f7f8fb";
   ctx.fillRect(-left / scale, 0, canvas.width / scale, height + 1);
   buttons = [];
 
   let y = topY - scroll;
+  const banner = feed && packaged.id !== "errrc-xingce" ? 86 : 120;
   if (painted) {
-    ctx.drawImage(spring, 0, y, 360, 120);
+    ctx.drawImage(spring, 0, y, 360, banner);
     ctx.fillStyle = "rgba(47,43,21,0.63)";
-    ctx.fillRect(0, y, 360, 120);
+    ctx.fillRect(0, y, 360, banner);
   }
   text(
     "知晴  /  " + packaged.title.slice(0, 6),
@@ -332,7 +368,7 @@ function draw() {
       13,
       true,
     );
-  y += 132;
+  y += banner + 12;
   if (info) {
     y = para(
       packaged.title +
@@ -483,10 +519,10 @@ function draw() {
       y += 37;
       y = para(q.explanation, 15, y, 330, largeText ? 19 : 15, gray) + 10;
     }
-    if (!awaiting) button(
-      14,
-      y,
-      332,
+    if (!awaiting) action = (x, anchor, size) => button(
+      x,
+      anchor,
+      size,
       50,
       checked
         ? pos === pool.length - 1
@@ -502,7 +538,7 @@ function draw() {
               ? pos === pool.length - 1
                 ? "交卷"
                 : "下一题"
-              : paper ? "已作答，查看参考答案" : "确认答案",
+              : paper ? (feed ? "查看参考答案" : "已作答，查看参考答案") : "确认答案",
       () => {
         if (checked) return advance();
         if (style === 2) {
@@ -520,28 +556,49 @@ function draw() {
       },
       !!picked || style === 2,
     );
-    y += 65;
+    if (!feed && action) {
+      action(14, y, 332);
+      y += 65;
+    }
   }
+  // Mask overflow with the page background; the host canvas has no clip().
   ctx.fillStyle = "#f7f8fb";
-  ctx.fillRect(0, 0, width, topY - 5);
-  ctx.fillRect(0, bottom, width, height - bottom);
-  limit = Math.max(0, y + scroll - bottom);
+  ctx.fillRect(-left / scale, 0, canvas.width / scale, topY);
+  ctx.fillRect(-left / scale, contentEnd, canvas.width / scale, height - contentEnd + 1);
+  limit = Math.max(0, y + scroll - contentEnd);
   if (scroll > limit) {
     scroll = limit;
     draw();
     return;
   }
   if (limit)
-    box(354, topY + ((bottom - topY - 32) * scroll) / limit, 4, 32, "#fb7299");
+    box(354, topY + ((contentEnd - topY - 32) * scroll) / limit, 4, 32, "#fb7299");
+  if (feed) {
+    // Only Feed has fixed controls that can overlap scrolled options.
+    buttons = buttons.filter(b => b.y < contentEnd && b.y + b.h > topY);
+    for (const b of buttons) b.h = Math.min(b.h, contentEnd - b.y);
+    // Feed swipes belong to Douyin. Page long questions with a little overlap.
+    const row = bottom - 50;
+    const step = Math.max(1, contentEnd - topY - 60);
+    if (limit) {
+      if (scroll > 0)
+        button(14, row, 84, 50, "上一页", () => { scroll = Math.max(0, scroll - step); }, false);
+      if (scroll < limit)
+        button(262, row, 84, 50, "下一页", () => { scroll = Math.min(limit, scroll + step); }, false);
+    }
+    if (action) action(limit ? 106 : 14, row, limit ? 148 : 332);
+  }
 }
 canvas.addEventListener("pointerdown", (e) => {
-  drag = { start: e.clientY, base: scroll, moved: false };
+  const y = e.clientY / scale;
+  if (e.clientX < left || e.clientX > left + width * scale || y < topY || y > bottom) return;
+  drag = { x: e.clientX, start: e.clientY, time: e.timeStamp, base: scroll, moved: false };
 });
 canvas.addEventListener("pointermove", (e) => {
   if (!drag) return;
   const dy = (drag.start - e.clientY) / scale;
-  if (Math.abs(dy) > 6) drag.moved = true;
-  if (drag.moved) {
+  if (Math.abs(dy) > 6 || Math.abs(e.clientX - drag.x) > 6 * scale) drag.moved = true;
+  if (drag.moved && !feed) {
     scroll = Math.max(0, Math.min(limit, drag.base + dy));
     draw();
   }
@@ -553,6 +610,7 @@ canvas.addEventListener("pointerup", (e) => {
     old = drag;
   drag = null;
   if (!old || old.moved || y < topY || y > bottom) return;
+  if (feed && (e.timeStamp - old.time > 500 || Math.hypot(e.clientX - old.x, e.clientY - old.start) > 8 * scale)) return;
   const hit = buttons.find(
     (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
   );
@@ -562,12 +620,30 @@ canvas.addEventListener("pointerup", (e) => {
   }
 });
 reset();
-window.addEventListener("resize", resize);
+function updateArea(snapshot) {
+  safeSnapshot = snapshot;
+  resize();
+}
+function refreshLayout() {
+  host?.refreshSafeArea?.();
+  updateArea(host?.getSafeArea?.() ?? null);
+}
+window.addEventListener("resize", refreshLayout);
 if (host) {
-  host.onSafeAreaChange(resize);
-  host.onLifecycleChange((s) => {
-    if (s.visible) resize();
+  const watcher = host.watchSafeArea?.(updateArea);
+  if (!watcher) host.onSafeAreaChange(updateArea);
+  const onScene = state => {
+    drag = null;
+    if (state.type === "hide") return;
+    feed = state.scene !== "detail";
+    refreshLayout();
+  };
+  host.onLifecycleChange(onScene);
+  window.addEventListener("unload", () => {
+    if (watcher) watcher.unsubscribe();
+    else host.offSafeAreaChange?.(updateArea);
+    host.offLifecycleChange?.(onScene);
   });
 }
-resize();
+refreshLayout();
 if (signal) signal();

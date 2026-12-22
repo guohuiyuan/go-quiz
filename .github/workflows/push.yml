@@ -26,6 +26,7 @@ jobs:
       - run: go mod tidy && go generate -tags server ./...
       - run: go vet -tags server ./... && go test -tags server ./...
       - run: for file in web/*.js canvas/*.js minitool/*.js; do node --check "$file"; done
+      - run: node --test tests/douyin-layout.cjs
       - name: Browser and offline exports
         run: |
           python3 -m pip install playwright openpyxl pillow
