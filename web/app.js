@@ -504,6 +504,17 @@ function setup(
   fromList = false,
 ) {
   const pool = fromList ? listMatches() : items();
+  const order = mode === "random" ? "" : select(
+    "order",
+    "出题顺序",
+    [
+      ["original", "原始顺序"],
+      ["asc", "难度从低到高"],
+      ["desc", "难度从高到低"],
+      ["random", "随机抽题"],
+    ],
+    fromList && libraryOrder !== "orig" ? libraryOrder : ascending ? "asc" : "original",
+  );
   const paperCounts = fromList ? new Map() : papers;
   if (fromList) {
     for (const {paper} of pool)
@@ -537,47 +548,21 @@ function setup(
      ["sprint", "冲刺 · 反复出错"],
    ].filter(([key]) => !fromList || source === "all" || key !== "all"),
    source,
- )}${
-   mode === "exam"
-     ? select(
-         "order",
-         "出题顺序",
-         [
-           ["random", "随机抽题"],
-           ["original", "原始顺序"],
-           ["asc", "难度从低到高"],
-           ["desc", "难度从高到低"],
-         ],
-         fromList && libraryOrder !== "orig" ? libraryOrder : "random",
-       )
-     : ""
- }</div>
- <div class="fields"><label>题量<input id="count" type="number" min="1" value="10" required></label>${mode === "exam" ? '<label>时间（分钟）<input id="minutes" type="number" min="1" max="300" value="15" required></label>' : ""}</div>
- ${
-   mode !== "random" && mode !== "exam"
-     ? select(
-         "order",
-         "出题顺序",
-         [
-           ["original", "原始顺序"],
-           ["asc", "难度从低到高"],
-           ["desc", "难度从高到低"],
-           ["random", "随机抽题"],
-         ],
-         fromList && libraryOrder !== "orig" ? libraryOrder : ascending ? "asc" : "original",
-       )
-     : ""
- }
+ )}${mode === "exam" ? order : ""}</div>
+ <div class="fields"><label>题量<input id="count" type="number" min="1" required></label>${mode === "exam" ? '<label>时间（分钟）<input id="minutes" type="number" min="1" max="300" value="15" required></label>' : ""}</div>
+ ${mode === "exam" ? "" : order}
  <div class="split"><small id="matched"></small>${btn("useAll", "全部选取", "flat compact")}</div>${current() ? '<small class="wrong">开始新练习将替换未完成的练习。</small>' : ""}</div>${solo ? "" : pdfControls()}${btn("start:" + mode, mode === "exam" ? "开始考试" : "开始作答", "primary")}`,
   );
   $("#scope").questionPool = pool;
-  let wanted = 10;
+  // null tracks the full match count, including when a filter is removed.
+  const defaultCount = mode === "exam" ? null : 10;
+  let wanted = defaultCount;
   $("#count").oninput = () => {
     draft = null;
-    wanted = Number($("#count").value) || 10;
+    wanted = Number($("#count").value) || defaultCount;
   };
   modal.querySelector('[data-action="useAll"]').onclick = () => {
-    wanted = +$("#count").max;
+    wanted = null;
     adjust();
   };
   modal.querySelector(".primary").onclick = () => {
@@ -599,7 +584,7 @@ function setup(
         ? "最低分不能高于最高分"
         : `匹配 ${n} 题 · 难度分范围 800–4000`;
     $("#count").max = n;
-    $("#count").value = Math.min(wanted, n);
+    $("#count").value = Math.min(wanted ?? n, n);
     modal.querySelector(".primary").disabled = !n;
     if (!solo) $("#pdf").disabled = !n;
     modal.querySelector('[data-action="useAll"]').disabled = !n;

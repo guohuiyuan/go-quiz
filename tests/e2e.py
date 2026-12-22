@@ -23,6 +23,19 @@ def test_quiz():
         "e=>parseFloat(getComputedStyle(e).fontSize) >= 16"
     )
     click("banks")
+    click("listExam")
+    expect(page.locator("#order")).to_have_value("original")
+    expect(page.locator("#count")).to_have_value("12")
+    page.fill("#count", "3")
+    page.fill("#min", "1701")
+    click("useAll")
+    page.fill("#min", "800")
+    expect(page.locator("#count")).to_have_value("12")
+    page.select_option("#order", "random")
+    assert sorted(page.evaluate("choose('exam')")) == list(range(12))
+    page.select_option("#order", "desc")
+    assert page.evaluate("choose('exam')[0]") == 11
+    click("close")
     page.select_option("#sort", "asc")
     expect(page.locator("#results .score").first).to_have_text("880 分")
     page.select_option("#sort", "desc")
@@ -62,6 +75,9 @@ def test_quiz():
     expect(page.locator("#results")).to_contain_text("模拟题 1")
     click("home")
     click("setup:exam")
+    expect(page.locator("#order")).to_have_value("original")
+    expect(page.locator("#count")).to_have_value("12")
+    assert page.evaluate("choose('exam')") == list(range(12))
     page.fill("#min", "2001")
     expect(page.locator("#matched")).to_contain_text("匹配 1 题")
     click("start:exam")
@@ -88,8 +104,17 @@ def test_pdf(url):
     expect(page.locator("dialog")).to_contain_text("SIL OPEN FONT LICENSE")
     click("close")
     click("setup:exam")
-    expect(page.locator("#order")).to_have_value("random")
+    expect(page.locator("#order")).to_have_value("original")
+    expect(page.locator("#count")).to_have_value("12")
+    page.fill("#min", "4000")
+    expect(page.locator("#count")).to_have_value("0")
+    page.fill("#min", "800")
+    expect(page.locator("#count")).to_have_value("12")
     page.fill("#count", "5")
+    page.fill("#min", "1701")
+    expect(page.locator("#count")).to_have_value("2")
+    page.fill("#min", "800")
+    expect(page.locator("#count")).to_have_value("5")
     expect(page.locator("#part")).to_have_value("combined")
     assert page.locator("#part option").evaluate_all("opts=>opts.map(o=>o.value)") == [
         "combined", "both", "answers"
@@ -101,7 +126,7 @@ def test_pdf(url):
     ids = sent.value.post_data_json["ids"]
     assert sent.value.post_data_json["part"] == "combined"
     assert dl.value.suggested_filename.endswith("题目与答案.pdf")
-    assert len(set(ids)) == 5 and dl.value.path().read_bytes().startswith(b"%PDF-")
+    assert ids == list(range(5)) and dl.value.path().read_bytes().startswith(b"%PDF-")
     page.select_option("#part", "both")
     page.select_option("#layout", "quick")
     page.check("#explain")
@@ -368,9 +393,9 @@ def test_server(url):
         expect(page.locator(".chapter").first).to_contain_text(f"0 / {first_section_count}")
         click("setup:exam")
         expect(page.locator("#matched")).to_contain_text("匹配 3370 题")
+        expect(page.locator("#order")).to_have_value("original")
+        expect(page.locator("#count")).to_have_value("3370")
         page.locator("#paper").select_option(index=1)
-        page.select_option("#order", "original")
-        click("useAll")
         total = page.input_value("#count")
         assert 30 <= int(total) <= 180
         with (
@@ -406,7 +431,7 @@ def test_server(url):
         expect(page.locator("#results .question-info")).to_have_count(20)
         click("more")
         click("listExam")
-        click("useAll")
+        expect(page.locator("#order")).to_have_value("original")
         assert page.evaluate("""() => {
             const pool = candidates()
             return pool.length > 20 && pool.every(q => searchable(q).includes("类比推理")) &&
