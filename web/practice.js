@@ -403,33 +403,41 @@ function choicesHTML(r, q, a, order, show) {
   const diagrams = q.options.every((o) => /^\[img:images\/[\w.-]+\]$/.test(o.trim()));
   const choices = order
     .map((v, i) => {
-      const l = letters[v],
-        picked = a.includes(l),
-        cut = r.cuts?.[r.pos]?.includes(l);
-      const style = show
-        ? q.answer.includes(l)
-          ? "right"
-          : picked
-            ? "wrong"
-            : ""
-        : picked
-          ? "selected"
-          : cut
-            ? "excluded"
-            : "";
+      const l = letters[v];
+      const style = !show ? "" : q.answer.includes(l) ? "right" : a.includes(l) ? "wrong" : "";
       const content = `<span class="letter">${letters[i]}</span><span class="text">${rich(q.options[v])}</span>`;
       const choice = btn("pick:" + l, content, "choice " + style);
       const exclude = state.settings.exclude && !show && !isReading(r) && !r.done[r.pos];
       if (diagrams) {
         const zoom = '<button type="button" class="zoom-option compact flat" aria-label="放大选项 ' + letters[i] + '">放大</button>';
         return '<div class="diagram-option">' + choice + zoom +
-          (exclude ? btn("exclude:" + l, cut ? "恢复" : "排除", "compact flat") : "") + "</div>";
+          (exclude ? btn("exclude:" + l, "排除", "compact flat") : "") + "</div>";
       }
       if (!exclude) return choice;
-      return `<div class="row option-row">${choice}${btn("exclude:" + l, cut ? "恢复" : "排除", "compact flat")}</div>`;
+      return `<div class="row option-row">${choice}${btn("exclude:" + l, "排除", "compact flat")}</div>`;
     })
     .join("");
-  return diagrams ? '<div class="diagram-grid">' + choices + "</div>" : choices;
+  if (diagrams) return '<div class="diagram-grid">' + choices + "</div>";
+  const short = q.options.length >= 4 && q.options.every(o => o.length <= 12 && !/\n|\[img:/.test(o));
+  const tiny = short && !state.settings.exclude && q.options.every(o => o.length <= 3);
+  return `<div class="choice-list${short ? " short-choices" : ""}${tiny ? " tiny-choices" : ""}">${choices}</div>`;
+}
+// Mutate the existing buttons so picking or crossing out an option never
+// resets scroll, keyboard focus, a collapsed passage or loaded images.
+function syncChoices(r) {
+  const picks = r.picks[r.pos] || "", cuts = r.cuts?.[r.pos] || "";
+  for (const button of main.querySelectorAll(".choice")) {
+    const letter = button.dataset.action.split(":")[1];
+    const picked = picks.includes(letter);
+    button.classList.toggle("selected", picked);
+    button.classList.toggle("excluded", !picked && cuts.includes(letter));
+    button.setAttribute("aria-pressed", String(picked));
+  }
+  for (const button of main.querySelectorAll('[data-action^="exclude:"]')) {
+    const cut = cuts.includes(button.dataset.action.split(":")[1]);
+    button.textContent = cut ? "恢复" : "排除";
+    button.setAttribute("aria-pressed", String(cut));
+  }
 }
 function confirmAnswer(r, q, a) {
   if (r.done[r.pos] || !a || r.finished || deferred(r) || isReading(r)) return;
@@ -937,6 +945,12 @@ function practiceAction(a, x, r, q) {
     case "month":
       showMonth();
       break;
+    case "toQuestion":
+      $(".response-pane").scrollIntoView({block: "start"});
+      break;
+    case "toMaterial":
+      $("#readingMaterial").scrollIntoView({block: "start"});
+      break;
     case "switchMode":
       chooseMode(r);
       break;
@@ -1063,8 +1077,8 @@ function practiceAction(a, x, r, q) {
       const cuts = r.cuts[r.pos] || "";
       r.cuts[r.pos] = cuts.includes(x) ? cuts.replace(x, "") : cuts + x;
       r.picks[r.pos] = (r.picks[r.pos] || "").replace(x, "");
+      syncChoices(r);
       save();
-      render();
       break;
     }
     case "reveal":

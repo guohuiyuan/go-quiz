@@ -267,6 +267,7 @@ function render(v) {
     window.scrollTo(0, 0);
   }
   if (view in nav || view === "notes") review = null;
+  readingSizes?.disconnect();
   if (view !== "run") listening.clear();
   head();
   if (view === "home") home();
@@ -765,25 +766,41 @@ function question() {
     (r.seen ??= {})[pos] = true;
     save();
   }
-  const split = q.material && (q.unit || r.whole) && !q.audio?.length;
-  const oldPane = $("#passage");
-  const scroll = oldPane && unitKey(items()[+oldPane.dataset.index])===unitKey(q) ? oldPane.scrollTop : 0;
+  const oldMaterial = $("#readingMaterial");
+  const sameMaterial = oldMaterial && items()[+oldMaterial.dataset.index]?.material === q.material;
+  const openMaterial = !sameMaterial || oldMaterial.open;
   selectedWord = "";
-  main.innerHTML = `<div class="stack article"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${esc(runLabel(r))}　${pos + 1} / ${ids.length}</b>${btn("card", r.finished ? "答题卡" : '<span id="time"></span> 答题卡', "compact")}</div>
+  main.innerHTML = `<div class="stack article practice-page"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${esc(runLabel(r))}　${pos + 1} / ${ids.length}</b>${btn("card", r.finished ? "答题卡" : '<span id="time"></span> 答题卡', "compact")}</div>
  <div class="bar"><i style="width:${(100 * (pos + 1)) / ids.length}%"></i></div><div class="box stack">
  <div class="split"><div class="row wrap"><span class="badge">${questionType(q)}</span>${r.pk && !r.finished ? scoreTag(q) : btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + tagsFor(q).map(t => `<span class="knowledge-tag" title="${esc(t.id)}">${esc(t.name)}${t.type ? " · " + topicLabels[t.type] : ""}</span>`).join(" ")}</small></div>${r.pk && !r.finished ? "" : btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
  ${(q.paper || q.ocrSource) && state.settings.source !== false ? `<small class="origin-name">${[q.paper, q.id, q.ocrSource && "出处　" + q.ocrSource].filter(Boolean).map(esc).join(" · ")}</small>` : ""}
  ${studyTools(q, r, show, order, brief)}
- ${split ? `<div class="reading-split"><div class="text note" id="passage" data-index="${ids[pos]}">${rich(q.material)}</div><input type="range" id="divider" min="25" max="72" aria-label="调整阅读材料占比"><div class="stack response-pane">` : q.material ? `<details open><summary>阅读材料</summary><div class="text note">${rich(q.material)}</div></details>` : ""}
+ ${q.material ? `<div class="reading-split">
+   <div class="material-pane">
+     <details id="readingMaterial" data-index="${ids[pos]}" ${openMaterial ? "open" : ""}>
+       <summary>阅读材料</summary><div class="text note" id="passage">${rich(q.material)}</div>
+     </details>
+     ${btn("toQuestion", "去答题 ↓", "compact flat")}
+   </div>
+   <div class="stack response-pane">${btn("toMaterial", "↑ 回看材料", "compact flat")}` : ""}
  <div class="text stem">${rich(q.stem)}</div>
  ${exam && r.done[pos] ? "<small>本题已在逐题模式提交，交卷时会保留原判分。</small>" : ""}
  ${q.options?.length ? choicesHTML(r, q, a, order, show) : writtenHTML(r, q, a, show)}
  ${brief ? verdictHTML(r) : ""}
  ${show && q.options?.length ? `<section class="note stack explanation"><b class="${a === q.answer ? "right" : isReading(r) ? "" : "wrong"}">${isReading(r) ? "" : a === q.answer ? "回答正确　" : `${a ? "你的答案 " + displayLetters(order, a) : "未作答"}　`}正确答案 ${displayLetters(order, q.answer)}</b><div class="text">${rich(q.explanation || "暂无解析")}</div>${order.some((v, i) => v !== i) ? `<small>解析中的原选项对应当前 ${order.map((v, i) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[v] + "→" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i]).join("、")}</small>` : ""}</section>` : ""}
  ${show && !r.pk ? `<label>我的笔记<textarea id="note" rows="2" maxlength="2000">${esc(p.note)}</textarea></label>` : ""}
- <div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
- <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : "<span></span>"}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show && !brief ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div>${split ? "</div></div>" : ""}</div></div>`;
-  mountStudy(q,r,scroll);
+ <div class="practice-actions"><div class="row wrap practice-toolbar">${show && p.wrong && !r.pk ? btn("unwrong", "移出错题本", "compact") : ""}${btn("scratch", "草稿纸", "compact")}${btn("correction", "纠错", "compact")}${mode === "recite" && show && !r.finished ? btn("hideAnswer", "遮住答案", "compact") : ""}</div>
+ <div class="split mobilewrap ${state.settings.hideArrows ? "hide-arrows" : ""}">${pos ? btn("prev", "上一题") : ""}${exam ? btn("submit", "交卷", last ? "primary" : "") : ""}${!exam && !show && !brief ? (mode === "recite" ? btn("reveal", "显示答案与解析", "primary") : btn("check", "确认答案", "primary")) : !last ? btn("next", "下一题", "primary") : exam ? "" : btn(r.finished ? "report" : "finish", "查看结果", "primary")}</div></div>${q.material ? "</div></div>" : ""}</div></div>`;
+  if (q.options?.length && !show && !isReading(r)) syncChoices(r);
+  listening.mount(q, r);
+  if (q.material) {
+    for (const pane of main.querySelectorAll(".reading-split > *")) readingSizes?.observe(pane);
+    // A shared passage may fill several screens above the next question.
+    const response = $(".response-pane");
+    if (sameMaterial && +oldMaterial.dataset.index !== ids[pos] &&
+        response.getBoundingClientRect().top > innerHeight - 120)
+      response.scrollIntoView({block: "start"});
+  }
   runClock(r);
 }
 function historyPage() {
@@ -1253,6 +1270,8 @@ async function act(action) {
           : [...pick, x].sort().join("");
     if (q.answer.length === 1 && liveMode(r) === "instant")
       return confirmAnswer(r, q, x);
+    syncChoices(r);
+    return save();
   }
   if (a === "check") {
     if (!pick) return toast(q.options?.length ? "请先选择答案" : "请先填写答案");
@@ -1280,10 +1299,11 @@ async function act(action) {
   if (a === "jump" || a === "prev" || a === "next") {
     modal.close();
     r.pos = a === "jump" ? +x : r.pos + (a === "prev" ? -1 : 1);
-    window.scrollTo(0, 0);
+    save();
+    return render("run");
   }
   save();
-  render("run");
+  render();
 }
 document.addEventListener("click", (e) => {
   const zoom = e.target.closest(".zoom-option");

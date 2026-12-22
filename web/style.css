@@ -95,11 +95,13 @@ button:disabled {
   opacity: 0.48;
   cursor: default;
 }
-button:hover:enabled,
-a.btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 2px 6px #81264510;
+@media (hover: hover) {
+  button:hover:enabled,
+  a.btn:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 2px 6px #81264510;
+  }
 }
 .primary,
 .primary:hover:enabled {
@@ -1511,10 +1513,42 @@ select {
   font-size: var(--explainSize);
   line-height: 1.8;
 }
-.practice-toolbar {
-  gap: 7px;
+.practice-page,
+.practice-page > .box,
+.response-pane { gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.practice-page > .box { padding: clamp(14px, 2vw, 22px); }
+.study-tools:not(:has(*)) { display: none; }
+.practice-page .choice { padding: 9px 12px; gap: 10px; }
+.practice-page .choice .text { min-width: 0; }
+.practice-page .letter { flex: none; padding: 1px 9px; }
+.choice-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.practice-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
   border-top: 1px dashed var(--line);
   padding-top: 12px;
+}
+.practice-actions .mobilewrap { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.practice-actions .mobilewrap button { white-space: nowrap; }
+@media (min-width: 700px) {
+  .short-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-height: 735px) and (max-width: 699px) {
+  .tiny-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .practice-actions { padding-top: 8px; }
+  .practice-page .practice-toolbar { gap: 4px; }
+}
+@media (max-height: 800px) {
+  main:has(.practice-page) { margin-top: 12px; margin-bottom: 16px; }
+  .practice-page, .practice-page > .box, .response-pane { gap: 9px; }
+}
+@media (max-width: 760px) {
+  main:has(.practice-page) { margin-bottom: calc(80px + var(--safe-bottom, 0px)); }
+  .practice-page .choice { padding: 7px 9px; }
+  .practice-actions .mobilewrap button { padding: 8px 12px; }
 }
 .setting-grid {
   display: grid;
@@ -2243,17 +2277,35 @@ dialog:has(#bankCards) {
 #listening audio, dialog audio {display:block; width:100%; margin-top:8px; height:42px}
 #listening small { color:var(--bad) }
 .article :is(.text,.choice) {user-select:text; -webkit-user-select:text}
-.reading-split {
-  display:grid;
-  grid-template-columns:var(--reading) 22px minmax(0,1fr);
-  height:clamp(340px,65vh,850px);
+/* The document is the only scroll container, including long reading sets. */
+.article:has(.reading-split) { max-width:1080px; }
+.reading-split { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
+.material-pane { position:relative; min-width:0; }
+#readingMaterial summary { cursor:pointer; color:var(--accent); font-weight:600; line-height:36px; }
+#passage { margin-top:8px; }
+.material-pane button { position:absolute; top:0; right:0; }
+.response-pane [data-action="toMaterial"] { justify-self:start; }
+.reading-split:not(:has(#readingMaterial[open])) :is([data-action="toMaterial"],[data-action="toQuestion"]) { display:none; }
+@media (min-width: 861px) {
+  .reading-split:has(#readingMaterial[open]) { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:22px; }
+  .reading-split:has(#readingMaterial[open]) .short-choices { grid-template-columns:minmax(0,1fr); }
+  .material-pane button, .response-pane [data-action="toMaterial"] { display:none; }
+  /* A tall column scrolls until its last line is visible before it sticks. */
+  .reading-split:has(#readingMaterial[open]) > * {
+    position: sticky;
+    top: min(calc(90px + var(--safe-top, 0px)), calc(100dvh - var(--pane-height) - 14px));
+  }
 }
-#passage,.response-pane {overflow:auto;min-height:0;overscroll-behavior:contain;align-content:start}
-#divider {width:100%; height:100%; padding:0; margin:0; writing-mode:vertical-lr; accent-color:var(--accent)}
-.article:has(.reading-split) {max-width:1080px}
+@media (pointer: coarse) {
+  .practice-page button, .run-tools button, #readingMaterial summary { touch-action: manipulation; }
+  .practice-page .choice { min-height: 48px; }
+}
+@media (pointer: coarse) and (min-width: 500px) {
+  .practice-page button, .run-tools button { min-height: 44px; }
+  #readingMaterial summary { line-height: 44px; }
+  .practice-page .practice-toolbar { gap: 10px; }
+}
 @media(max-width:780px) {
-  .reading-split {grid-template-columns:100%; grid-template-rows:var(--reading) 26px minmax(0,1fr); height:70dvh}
-  #divider {writing-mode:horizontal-tb}
   #listening:not([hidden]) {padding:8px}
   #listening .row {gap:5px;font-size:13px}
 }

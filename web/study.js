@@ -237,7 +237,7 @@ function unitReport(r) {
 function studyTools(q, r, show, order, brief) {
   if (r.pk) return "";
   const attempts = progress(q).attempts || [];
-  return `<div class="row wrap">
+  return `<div class="row wrap study-tools">
     ${q.unit ? "<b>" + esc(q.unit) + "</b>" : ""}
     ${q.points ? "<small>" + q.points + " 分</small>" : ""}
     ${r.whole && !r.finished ? btn("learn:pause", r.pausedAt ? "继续计时" : "暂停计时", "compact") : ""}
@@ -245,23 +245,11 @@ function studyTools(q, r, show, order, brief) {
     ${attempts.length && !r.end && !brief && (!deferred(r) || show || r.errors) ? `<details><summary>选择记录与历次错选</summary>${attempts.map((t) => `<p>${new Date(t.at).toLocaleDateString()} · ${t.ok && !show ? "已答对" : esc(displayLetters(order, t.choice)) + (t.ok ? " ✓" : " ×")}</p>`).join("")}</details>` : ""}
     </div>${show ? transcript(q) : ""}`;
 }
-function mountStudy(q, r, scroll) {
-  listening.mount(q, r);
-  const pane = $("#passage"),
-    grip = $("#divider");
-  if (!pane) return;
-  pane.scrollTop = scroll;
-  const split = pane.parentElement;
-  function resize(n) {
-    const value = Math.min(72, Math.max(25, n));
-    split.style.setProperty("--reading", value + "%");
-    grip.value = value;
-    state.settings.reading = value;
-  }
-  resize(state.settings.reading || 45);
-  grip.oninput = () => resize(+grip.value);
-  grip.onchange = () => save();
-}
+const readingSizes = window.ResizeObserver && new ResizeObserver(entries => {
+  for (const {target, contentRect} of entries)
+    target.style.setProperty("--pane-height", contentRect.height + "px");
+});
+
 function errorPicker() {
   const qs = items().filter((q) => progress(q).wrong);
   if (!qs.length) return toast("还没有待复习的错题");

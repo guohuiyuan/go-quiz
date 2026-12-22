@@ -48,6 +48,7 @@ def live_switch():
     click("pick:D")
     click("switchMode")
     click("live:recite")
+    expect(page.locator(".choice.selected")).to_have_count(0)
     click("reveal")
     expect(page.locator(".explanation")).to_be_visible()
     count(1)
@@ -155,6 +156,111 @@ def feedback_switch():
     click("finish")
     expect(page.locator("main")).to_contain_text("100%")
     print("Verdicts, optional explanations, mistakes, reload, draft submission and error review OK")
+
+
+def check_choice_scroll():
+    original = page.viewport_size
+    for width, height in [(320, 640), (390, 844), (1180, 768)]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.evaluate("""() => {
+            state.settings.exclude = false;
+            start("book", [0]);
+        }""")
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight"), width
+        for material in (False, True):
+            page.evaluate("""withMaterial => {
+                state.settings.exclude = true;
+                const q = items()[1];
+                q.stem = "很长的题干，需要滚动才能看到末尾。".repeat(70);
+                q.options[3] = "长选项也应完整换行。".repeat(10);
+                q.material = withMaterial ? "阅读材料，不能被截断。".repeat(120) : "";
+                q.unit = withMaterial ? "阅读理解" : "";
+                start("book", [1, 0]);
+            }""", material)
+            if material and width < 861:
+                click("toQuestion")
+                assert page.locator(".stem").bounding_box()["y"] < height
+                click("toMaterial")
+                expect(page.locator("#readingMaterial summary")).to_be_in_viewport()
+            assert page.evaluate("""() => document.documentElement.scrollWidth <= innerWidth &&
+                [...document.querySelectorAll('.practice-page *')].every(e =>
+                  !['scroll', 'auto'].includes(getComputedStyle(e).overflowY) ||
+                  e.scrollHeight <= e.clientHeight + 1)"""), width
+            choice = page.locator('[data-action="pick:B"]')
+            handle = choice.element_handle()
+            choice.evaluate("e => e.scrollIntoView({block:'center'})")
+            top = page.evaluate("scrollY")
+            assert top > 100
+            y = choice.bounding_box()["y"]
+            for action, selected in [("pick:B", True), ("pick:C", True), ("pick:B", False),
+                                     ("exclude:B", False), ("pick:B", True)]:
+                button = page.locator(f'[data-action="{action}"]')
+                box = button.bounding_box()
+                # Click like a user, without Playwright's automatic scroll into view.
+                page.mouse.click(box["x"] + 12, box["y"] + box["height"] / 2)
+                assert handle.evaluate("e=>e.isConnected")
+                if action == "exclude:B":
+                    expect(button).to_have_text("恢复")
+                    expect(choice).to_have_class(re.compile("excluded"))
+                assert page.evaluate("scrollY") == top, (width, action)
+                assert choice.bounding_box()["y"] == y
+                expect(choice).to_have_attribute("aria-pressed", str(selected).lower())
+            expect(page.locator(".choice.selected")).to_have_count(2)
+            expect(page.locator(".choice.excluded")).to_have_count(0)
+            if material:
+                page.locator("#readingMaterial summary").click()
+                click("pick:B")
+                click("pick:B")
+                expect(page.locator("#passage")).not_to_be_visible()
+            click("check")
+            expect(page.locator(".explanation")).to_contain_text("回答正确")
+            click("next")
+            assert page.evaluate("scrollY") == 0
+    page.set_viewport_size(original)
+    click("home")
+    print("Single page scrolling, stable multi-select, exclusion and one-screen short questions OK")
+
+
+def tablet_touch(browser, url):
+    tablet = browser.new_page(viewport={"width": 820, "height": 1180},
+                              has_touch=True, is_mobile=True, device_scale_factor=2)
+    tablet.set_default_timeout(5500)
+    tablet.on("pageerror", lambda e: errors.append(str(e)))
+    tablet.goto(url)
+    tablet.locator(".hero").wait_for()
+    tablet.evaluate("""() => {
+        const q = items()[0];
+        Object.assign(q, {material: "一段用于测试平板阅读的材料。".repeat(140), unit: "阅读理解",
+            options: ["甲", "乙", "丙", "丁"], answer: "BC", stem: "请选择正确的两项。"});
+        start("book", [0, 1]);
+    }""")
+    selected = set()
+    for width, height, key in [(820, 1180, "B"), (1180, 820, "C"), (768, 1024, "B"),
+                               (1024, 768, "B"), (600, 960, "C"), (504, 768, "C")]:
+        tablet.set_viewport_size({"width": width, "height": height})
+        pick = tablet.locator(f'[data-action="pick:{key}"]')
+        jump = tablet.locator('[data-action="toQuestion"]')
+        expect(tablet.locator(".choice.selected")).to_have_count(len(selected))
+        if width < 861:
+            jump.tap()
+        else:
+            expect(jump).not_to_be_visible()
+            tablet.evaluate("scrollTo(0, 600)")
+        expect(pick).to_be_in_viewport()
+        assert tablet.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        box = pick.bounding_box()
+        assert box["height"] >= 44
+        top = tablet.evaluate("scrollY")
+        tablet.touchscreen.tap(box["x"] + 25, box["y"] + box["height"] / 2)
+        selected.symmetric_difference_update({key})
+        expect(tablet.locator(".choice.selected")).to_have_count(len(selected))
+        assert tablet.evaluate("current().picks[0]") == "".join(sorted(selected))
+        assert abs(tablet.evaluate("scrollY") - top) <= 1, width
+        assert abs(pick.bounding_box()["y"] - box["y"]) <= 1, width
+    tablet.locator('[data-action="check"]').tap()
+    expect(tablet.locator(".explanation")).to_contain_text("回答正确")
+    tablet.close()
+    print("Tablet portrait, landscape, split screen and touch multi-select OK")
 
 
 def test_heatmap():
@@ -423,6 +529,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
         expect(page.locator(".explanation")).to_contain_text("回答正确")
         click("finish")
         click("home")
+        check_choice_scroll()
         page.select_option("#switch", "fixture")
         expect(page.locator("#switch")).to_have_value("fixture")
         practice()
@@ -454,6 +561,7 @@ with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
     page.set_default_timeout(5500)
     page.goto((root / "bilibili" / "index.html").as_uri())
     live_switch()
+    tablet_touch(browser, (root / "bilibili" / "index.html").as_uri())
     canvas(root / "douyin")
     print("Canvas batch, result review and recitation OK")
     browser.close()
