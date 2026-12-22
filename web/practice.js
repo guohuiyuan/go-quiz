@@ -514,6 +514,7 @@ function appSettings() {
   const link = (key, name, hint = "") =>
     btn(key, `<span>${name}${hint ? `<small>${esc(hint)}</small>` : ""}</span>${icon("arrow")}`, "setting-link");
   popup("设置", `<div class="settings-panel">
+    ${localStudy() ? link("account", "本机账号", "登录与夸克 Cookie 管理") : ""}
     ${themePicker()}
     ${checkField("blossoms", "首页飘落樱花", !document.documentElement.classList.contains("no-petals"))}
     ${ready && !solo ? link("profile", "个人资料", nickname) : ""}

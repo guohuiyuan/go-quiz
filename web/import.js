@@ -1,5 +1,4 @@
 // Loaded by the desktop and local web app only.
-let quarkSession = "";
 const quarkBanks = [
   [
     "https://pan.quark.cn/s/62efd9b61945?pwd=0nnL",
@@ -33,7 +32,9 @@ function quarkURL(text) {
   return { url: url.origin + url.pathname,
     code: url.searchParams.get("pwd") || text.match(/(?:提取码|密码)\s*[:：]?\s*([a-z0-9]{4})/i)?.[1] || "" };
 }
-async function openImport() {
+async function openImport(restore) {
+  let auth = localStudy() ? await request("/account/status").catch(() => ({})) : {};
+  let connected = !!auth.connected;
   const repo = "https://github.com/guohuiyuan/go-quiz-banks";
   const proxy = "https://gh-proxy.com/";
   const { mirror } = await request("/remote/settings");
@@ -58,8 +59,11 @@ async function openImport() {
  <div class="stack" id="quarkForm" hidden>
  ${select("quarkBank", "夸克题库", [["","使用粘贴的链接"], ...quarkBanks])}
  <label>提取码<input id="quarkCode" maxlength="4" autocomplete="off" placeholder="链接带码时自动填写"></label>
+ <div id="driveLocked" class="stack">
+ <small>先登录知晴，再使用本机加密保存的夸克账号。</small>
+ <button id="unlockDrive" class="on">登录本机账号</button></div>
  <div id="quarkLogin" class="stack">
- <small>登录仅在本机内存保留 30 分钟，直连夸克。</small>
+ <small>登录信息将加密保存在本机，直到你清除或夸克授权失效。</small>
  <button id="scanDrive" class="on">扫码登录夸克</button>
  <div id="qrBox" hidden><img width="220" height="220" alt="夸克登录二维码"><small>使用夸克 App 扫码并在手机上确认</small></div>
  <details><summary>使用 Cookie 登录</summary>
@@ -67,7 +71,7 @@ async function openImport() {
  <small>请勿向他人提供 Cookie。</small>
  <button id="loginDrive" class="on">登录夸克</button></details>
  </div>
- <div id="quarkAccount" class="split" hidden><b>夸克已登录</b><button id="logoutDrive" class="compact">退出登录</button></div>
+ <div id="quarkAccount" class="split" hidden><b>夸克已登录</b><button id="logoutDrive" class="compact">退出夸克</button></div>
  <small>支持单个 ZIP、JSON 或 ESQ 文件。导入时转存到夸克「知晴题库」，本人分享直接下载。</small>
  </div>
  <small id="repoHint">英语题库来自 wssfk12138 的开源项目，按原许可使用。粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON、ESQ 或 ZIP 链接。</small>
@@ -114,11 +118,22 @@ async function openImport() {
     committing = false,
     useQuark = false;
   const code = $("#quarkCode"), cookie = $("#quarkCookie"), bankPick = $("#quarkBank");
+  $("#unlockDrive").onclick = () => {
+    const saved = {url:input.value, code:code.value};
+    localAccount(() => openImport(saved)).catch(e => message(e.message, true));
+  };
   function account() {
-    $("#quarkLogin").hidden = !!quarkSession;
-    $("#quarkAccount").hidden = !quarkSession;
-    read.disabled = useQuark && !quarkSession;
+    $("#driveLocked").hidden = !!auth.signedIn;
+    $("#unlockDrive").textContent = auth.configured === false ? "创建本机账号" : "登录本机账号";
+    $("#quarkLogin").hidden = !auth.signedIn || connected;
+    $("#quarkAccount").hidden = !auth.signedIn || !connected;
+    read.disabled = useQuark && !(auth.signedIn && connected);
     if (useQuark) read.textContent = "转存下载并导入";
+  }
+  async function refreshAccount() {
+    auth = await request("/account/status").catch(() => ({}));
+    connected = !!auth.connected;
+    if (input.isConnected) account();
   }
   let scan = 0;
   function stopScan() {
@@ -149,8 +164,8 @@ async function openImport() {
         if (!current()) return;
         const result = JSON.parse(await request("/quark/poll", key));
         if (!current()) return;
-        if (result.session) {
-          quarkSession = result.session;
+        if (result.connected) {
+          connected = true;
           cookie.value = "";
           stopScan();
           account();
@@ -159,7 +174,7 @@ async function openImport() {
         }
       }
     } catch (err) {
-      if (current()) { message(err.message,true); stopScan(); }
+      if (current()) { message(err.message,true); stopScan(); await refreshAccount(); }
     } finally { button.disabled = false; }
   };
   $("#loginDrive").onclick = async (e) => {
@@ -170,21 +185,25 @@ async function openImport() {
     message("正在登录夸克…");
     try {
       const response = await request("/quark/login", cookie.value);
-      quarkSession = JSON.parse(response).session;
+      connected = JSON.parse(response).connected;
       if (button.isConnected) { account(); message(); }
     } catch (err) {
-      if (button.isConnected) message(err.message, true);
+      if (button.isConnected) { message(err.message, true); await refreshAccount(); }
     } finally {
       cookie.value = "";
       button.disabled = false;
     }
   };
-  $("#logoutDrive").onclick = async () => {
-    const session = quarkSession;
-    quarkSession = "";
-    reset(true);
-    try { await request("/quark/logout", session); }
-    catch { message("本页已退出，服务端会话将在 30 分钟内过期", true); }
+  $("#logoutDrive").onclick = async e => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    try {
+      await request("/quark/logout", "");
+      connected = false;
+      if (button.isConnected) reset(true);
+    } catch (err) {
+      if (button.isConnected) { message(err.message, true); await refreshAccount(); }
+    } finally { button.disabled = false; }
   };
   function selectQuark(value) {
     input.value = value;
@@ -321,12 +340,14 @@ async function openImport() {
       const res = await fetch("/remote/preview", {
         method: "POST",
         headers: { "X-Quiz": "1" },
-        body: JSON.stringify(share ? {url:share.url, passcode:code.value.trim(), quarkSession} : { url: input.value.trim(), mirror }),
+        body: JSON.stringify(share ? {url:share.url, passcode:code.value.trim()} : { url: input.value.trim(), mirror }),
         signal: task.signal,
       });
       if (share && res.status === 401 && controller === task) {
-        quarkSession = "";
-        account();
+        await refreshAccount();
+        if (controller !== task) return;
+        connected = false;
+        if (input.isConnected) account();
       }
       if (!res.ok) throw Error(await res.text());
       const result = await res.json();
@@ -408,8 +429,14 @@ async function openImport() {
     }
     commit(file);
   };
-  reset();
-  input.focus();
+  if (restore) {
+    selectQuark(restore.url);
+    if (restore.code !== undefined) code.value = restore.code;
+    bankPick.focus();
+  } else {
+    reset();
+    input.focus();
+  }
 }
 
 function packageDialog() {
@@ -642,4 +669,119 @@ async function openExcel(initial) {
     finally {modal.oncancel=null;back.disabled=install.disabled=workbook.disabled=false;}
   };
   if(initial instanceof File)await read(initial);
+}
+
+// Ordinary practice is public. Only the local Web service exposes account routes.
+async function localAccount(resume) {
+  const state = await request("/account/status");
+  if (!state.signedIn) return credentials(state.configured ? "login" : "setup", resume);
+  popup("本机账号", `<div class="stack local-account">
+    <div class="account-heading"><span class="account-icon">${icon("settings")}</span>
+    <div><strong>${esc(state.user)}</strong><small>已登录知晴 · 仅限本机</small></div></div>
+    <div class="split"><strong>夸克网盘</strong><small>${state.connected ? "已保存登录" : "未登录"}</small></div>
+    <button class="on" id="accountDrive">${state.connected ? "从夸克导入题库" : "登录夸克"}</button>
+    ${state.connected ? `<div class="account-actions"><button id="viewCookie">查看 Cookie</button>
+    <button id="clearDrive">清除夸克登录</button></div>` : ""}
+    <small>退出本机账号后，夸克登录仍加密保存在此设备。下次登录知晴即可使用。</small>
+    <div class="account-actions"><button id="changePassword">修改密码</button>
+    <button id="lockAccount" class="primary">退出本机账号</button></div>
+    <small role="alert" class="wrong" id="accountError"></small></div>`);
+  $("#accountDrive").onclick = () => openImport({url: quarkBanks[0][0]}).catch(e => toast(e.message));
+  $("#changePassword").onclick = () => credentials("password");
+  if (state.connected) {
+    $("#viewCookie").onclick = () => credentials("reveal");
+    $("#clearDrive").onclick = () => {
+      if (confirm("清除本机保存的夸克登录？下次需要重新扫码或填写 Cookie，网盘文件会保留。"))
+        change("/quark/logout");
+    };
+  }
+  $("#lockAccount").onclick = () => change("/account/logout");
+  async function change(path) {
+    const error = $("#accountError");
+    try {
+      await request(path, "");
+      if (!error.isConnected || !modal.open) return;
+      if (path === "/account/logout") {
+        modal.close();
+        toast("已退出本机账号");
+      } else await localAccount();
+    } catch (e) { error.textContent = e.message; }
+  }
+}
+
+function credentials(mode, resume) {
+  const setup = mode === "setup", change = mode === "password", reveal = mode === "reveal";
+  const titles = {setup:"创建本机账号", login:"登录知晴", password:"修改本机密码", reveal:"查看夸克 Cookie"};
+  const message = setup ? "首次使用夸克，请为这台设备创建一个账号。密码用于加密夸克登录，请妥善保管。"
+    : reveal ? "请再次输入本机密码。Cookie 可用于登录网盘，请勿分享。"
+    : change ? "修改密码会重新加密本机保存的夸克登录。"
+    : "输入本机账号和密码，解锁夸克网盘。";
+  popup(titles[mode], `<form id="accountForm" method="post" class="stack local-account">
+    <small>${message}</small>
+    ${setup || mode === "login" ? '<label>用户名<input id="accountUser" autocomplete="username" maxlength="40" required></label>' : ""}
+    <label>${change ? "当前密码" : "本机密码"}<input id="accountPass" type="password" required maxlength="256" autocomplete="${setup?"new-password":"current-password"}" ${setup?'placeholder="至少 8 个字符"':""}></label>
+    ${change ? '<label>新密码<input id="newPass" type="password" required autocomplete="new-password" maxlength="256" placeholder="至少 8 个字符"></label>' : ""}
+    ${setup || change ? '<label>确认密码<input id="repeatPass" type="password" autocomplete="new-password" maxlength="256" required></label>' : ""}
+    <small role="alert" id="accountError" class="wrong"></small>
+    <button id="accountSubmit" type="submit" class="primary">${setup ? "创建并登录" : change ? "保存新密码" : reveal ? "确认查看" : "登录"}</button>
+    <button id="accountBack" type="button" class="flat">返回</button></form>`);
+  const form = $("#accountForm"), error = $("#accountError"), button = $("#accountSubmit");
+  form.querySelector("input").focus();
+  modal.addEventListener("close", () => form.reset(), { once:true });
+  $("#accountBack").onclick = () => {
+    form.reset();
+    if (resume) resume().catch(e => toast(e.message));
+    else if (change || reveal) localAccount().catch(e => toast(e.message));
+    else appSettings();
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (button.disabled) return;
+    const password = $("#accountPass").value, newPassword = $("#newPass")?.value;
+    if ((setup || change) && $("#repeatPass").value !== (change ? newPassword : password)) {
+      error.textContent = "两次输入的密码不一致";
+      return;
+    }
+    error.textContent = "";
+    button.disabled = true;
+    try {
+      const result = await request("/account/"+mode, JSON.stringify({user:$("#accountUser")?.value, password, newPassword}));
+      form.reset();
+      if (!form.isConnected || !modal.open) return;
+      if (reveal) {
+        if (document.hidden || !document.hasFocus()) { modal.close(); return; }
+        showDriveSecret(JSON.parse(result).cookie);
+      }
+      else if (resume) await resume();
+      else await localAccount();
+    } catch (e) {
+      error.textContent = e.message;
+      form.querySelectorAll('input[type="password"]').forEach(field => field.value = "");
+      form.querySelector('input[type="password"]').focus();
+    } finally { button.disabled = false; }
+  };
+}
+
+function showDriveSecret(value) {
+  popup("夸克 Cookie", `<div class="stack local-account">
+    <small>20 秒后或离开窗口时自动隐藏。请勿截图或分享。</small>
+    <textarea id="savedCookie" aria-label="夸克 Cookie" rows="5" spellcheck="false" readonly></textarea>
+    <button id="hideCookie" class="primary">立即隐藏</button></div>`);
+  const area = $("#savedCookie");
+  area.value = value;
+  const timer = setTimeout(hide, 20000);
+  function hide() {
+    area.value = "";
+    clearTimeout(timer);
+    window.removeEventListener("blur", hide);
+    window.removeEventListener("pagehide", hide);
+    document.removeEventListener("visibilitychange", hide);
+    modal.removeEventListener("close", hide);
+    if (area.isConnected && modal.open) modal.close();
+  }
+  window.addEventListener("blur", hide);
+  window.addEventListener("pagehide", hide);
+  document.addEventListener("visibilitychange", hide);
+  modal.addEventListener("close", hide);
+  $("#hideCookie").onclick = hide;
 }

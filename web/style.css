@@ -674,6 +674,18 @@ nav .on {
 .settings-panel > .toggle { padding:0 4px; margin-bottom:14px; }
 .settings-panel select { width:auto; padding:6px 12px; }
 .settings-panel > label, .settings-panel .toggle { font-weight:600; color:var(--fg); font-size:16px; }
+.local-account { margin:0; }
+.local-account small { display:block; line-height:1.6; }
+.local-account small:empty { display:none; }
+.local-account .account-heading {
+  display:flex; align-items:center; gap:12px; padding:14px;
+  background:var(--tint); border-radius:14px; overflow-wrap:anywhere;
+}
+.account-icon { display:grid; place-items:center; color:var(--accent); }
+.account-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.local-account .account-actions button { padding-inline:6px; margin:0; min-width:0; }
+#savedCookie { resize:vertical; font:14px/1.6 monospace; overflow-wrap:anywhere; }
+@media(max-width:380px){.account-actions {grid-template-columns:minmax(0,1fr);}}
 .setting-link {
   width:100%;
   justify-content:space-between;

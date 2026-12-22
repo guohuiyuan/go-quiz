@@ -91,15 +91,10 @@ func TestQuarkTransfer(t *testing.T) {
 	}
 }
 
-func TestQuarkLocalImport(t *testing.T) {
-	s, err := openStore(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeTest(t, s)
+func mockQuarkRequests(t *testing.T) {
 	data := testData("quark", 3)
 	transport := http.DefaultTransport
-	defer func() { http.DefaultTransport = transport }()
+	t.Cleanup(func() { http.DefaultTransport = transport })
 	http.DefaultTransport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		var body string
 		switch r.URL.Path {
@@ -123,32 +118,48 @@ func TestQuarkLocalImport(t *testing.T) {
 		}
 		return testReply(`{"code":0,"status":200,"data":` + body + `}`), nil
 	})
+}
+
+func TestQuarkLocalImport(t *testing.T) {
+	s, err := openStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeTest(t, s)
+	mockQuarkRequests(t)
 	host := "127.0.0.1:4390"
 	handler := s.router(host)
+	var session *http.Cookie
 	call := func(route, body string, status int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "http://"+host+route, strings.NewReader(body))
 		r.Header.Set("X-Quiz", "1")
+		if session != nil {
+			r.AddCookie(session)
+		}
 		handler.ServeHTTP(w, r)
+		if status == 200 && route == "/account/setup" {
+			res := w.Result()
+			defer closeTest(t, res.Body)
+			session = res.Cookies()[0]
+		}
 		if w.Code != status || strings.Contains(w.Body.String(), "dummy") {
 			t.Fatalf("%s %d %.180s", route, w.Code, w.Body.String())
 		}
 		return w.Body.String()
 	}
-	var login struct{ Session string }
-	if json.Unmarshal([]byte(call("/quark/login", "Cookie: session=dummy", 200)), &login) != nil || login.Session == "" {
-		t.Fatal("login")
-	}
-	const link = `{"url":"https://pan.quark.cn/s/abcdef123456?pwd=Ab12","quarkSession":%q`
-	body := fmt.Sprintf(link, login.Session)
+	call("/quark/login", "Cookie: session=dummy", 401)
+	call("/account/setup", `{"user":"test","password":"local-test-password"}`, 200)
+	call("/quark/login", "Cookie: session=dummy", 200)
+	const body = `{"url":"https://pan.quark.cn/s/abcdef123456?pwd=Ab12"`
 	call("/remote/preview", body+`,"mirror":"https://example.org/"}`, 403)
 	var preview remotePreview
 	if json.Unmarshal([]byte(call("/remote/preview", body+"}", 200)), &preview) != nil || len(preview.Choices) != 1 || preview.Choices[0].ID != "quark" {
 		t.Fatal("preview")
 	}
 	call("/remote/commit", fmt.Sprintf(`{"token":%q,"index":0}`, preview.Token), 200)
-	call("/quark/logout", login.Session, 200)
+	call("/quark/logout", "", 200)
 	call("/remote/preview", body+"}", 401)
 	host = "quiz.example"
 	handler = s.router(host)

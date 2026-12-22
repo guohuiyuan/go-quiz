@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,7 +10,6 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/zhangjingwei/kuake_cli/sdk"
@@ -40,36 +38,19 @@ func parseQuark(raw, code string) (string, string, error) {
 	return m[1], code, nil
 }
 
-// A local login is bound to an unguessable, short-lived capability held by one page.
-// Never put the drive cookie in SQLite, a URL, an API response or a log message.
-type quarkLogin struct {
-	sync.Mutex
-	token, cookie string
-	timer         *time.Timer
-}
-
-func (a *quarkLogin) drop(token string) {
-	a.Lock()
-	defer a.Unlock()
-	if a.token == token && token != "" {
-		a.timer.Stop()
-		a.token = ""
-		a.cookie = ""
-	}
-}
-func (a *quarkLogin) lookup(token string) string {
-	a.Lock()
-	defer a.Unlock()
-	if a.token == token && token != "" {
-		return a.cookie
-	}
-	return ""
-}
-func (a *quarkLogin) routes(m *http.ServeMux) {
+func (a *quarkLogin) routes(root *http.ServeMux) {
+	a.accountRoutes(root)
+	m := http.NewServeMux()
+	root.HandleFunc("POST /quark/", func(w http.ResponseWriter, r *http.Request) {
+		if !a.authenticated(r) {
+			loginRequired(w)
+			return
+		}
+		m.ServeHTTP(w, r)
+	})
 	a.qrRoutes(m)
 	m.HandleFunc("POST /quark/logout", func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(io.LimitReader(r.Body, 128))
-		a.drop(string(b))
+		a.finishLogin(w, r, "")
 	})
 	m.HandleFunc("POST /quark/login", func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
@@ -86,20 +67,8 @@ func (a *quarkLogin) routes(m *http.ServeMux) {
 			http.Error(w, "夸克登录失败，请检查网络和 Cookie 是否有效", 400)
 			return
 		}
-		a.finishLogin(w, cookie)
+		a.finishLogin(w, r, cookie)
 	})
-}
-func (a *quarkLogin) finishLogin(w http.ResponseWriter, cookie string) {
-	token := rand.Text()
-	a.Lock()
-	if a.timer != nil {
-		a.timer.Stop()
-	}
-	a.token = token
-	a.cookie = cookie
-	a.timer = time.AfterFunc(30*time.Minute, func() { a.drop(token) })
-	a.Unlock()
-	writeJSON(w, map[string]string{"session": token})
 }
 
 type quarkTransport struct{ ctx context.Context }

@@ -341,6 +341,7 @@ type remotePreview struct {
 	Token   string       `json:"token"`
 	Choices []bankOption `json:"choices"`
 	link    remoteLink
+	owner   string // Bind a Quark preview to the authenticated session.
 }
 
 // Cache only the most recent preview, and install exactly the bytes reviewed.
@@ -359,22 +360,28 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		writeJSON(w, map[string]string{"mirror": mirror})
 	})
 	mux.HandleFunc("POST /remote/preview", func(w http.ResponseWriter, r *http.Request) {
-		var input struct{ URL, Mirror, QuarkSession, Passcode string }
+		var input struct{ URL, Mirror, Passcode string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10)).Decode(&input) != nil {
 			http.Error(w, "链接无效", 400)
 			return
 		}
 		var link remoteLink
 		var err error
+		var owner string
 		loader := fetch
 		if strings.HasPrefix(input.URL, "https://pan.quark.cn/") {
 			if drive == nil || input.Mirror != "" {
 				http.Error(w, "夸克导入仅支持本机直连", http.StatusForbidden)
 				return
 			}
-			cookie := drive.lookup(input.QuarkSession)
+			if !drive.authenticated(r) {
+				loginRequired(w)
+				return
+			}
+			owner = drive.session(r)
+			cookie := drive.lookup(r)
 			if cookie == "" {
-				http.Error(w, "请先登录夸克，登录后 30 分钟内有效", http.StatusUnauthorized)
+				http.Error(w, "请先登录夸克", http.StatusUnauthorized)
 				return
 			}
 			loader = func(ctx context.Context, _ remoteLink, _ int64) ([]byte, error) {
@@ -396,7 +403,6 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		}
 		opts, err := s.remoteOptions(r.Context(), link, loader)
 		if errors.Is(err, errQuarkAuth) {
-			drive.drop(input.QuarkSession)
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			return
 		}
@@ -407,7 +413,11 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		if r.Context().Err() != nil {
 			return
 		}
-		batch := &remotePreview{Token: rand.Text(), Choices: opts, link: link}
+		if owner != "" && !drive.authenticated(r) {
+			loginRequired(w)
+			return
+		}
+		batch := &remotePreview{Token: rand.Text(), Choices: opts, link: link, owner: owner}
 		mu.Lock()
 		if expiry != nil {
 			expiry.Stop()
@@ -439,6 +449,11 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		if batch == nil || batch.Token != pick.Token || (!pick.All && (*pick.Index < 0 || *pick.Index >= len(batch.Choices))) {
 			mu.Unlock()
 			http.Error(w, "预览失效，请重新加载链接", http.StatusConflict)
+			return
+		}
+		if batch.owner != "" && (!drive.authenticated(r) || drive.session(r) != batch.owner) {
+			mu.Unlock()
+			loginRequired(w)
 			return
 		}
 		expiry.Stop()

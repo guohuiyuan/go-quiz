@@ -83,7 +83,7 @@ func ticketCookie(ctx context.Context, c *http.Client, ticket string) (string, e
 func (a *quarkLogin) qrRoutes(m *http.ServeMux) {
 	var mu sync.Mutex
 	var client *http.Client
-	var key, token string
+	var key, token, owner string
 	var expiry time.Time
 	m.HandleFunc("POST /quark/qr", func(w http.ResponseWriter, r *http.Request) {
 		jar, _ := cookiejar.New(nil)
@@ -101,6 +101,7 @@ func (a *quarkLogin) qrRoutes(m *http.ServeMux) {
 		}
 		mu.Lock()
 		defer mu.Unlock()
+		owner = a.session(r)
 		client, key, token, expiry = c, rand.Text(), reply.Data.Members.Token, time.Now().Add(4*time.Minute)
 		writeJSON(w, map[string]string{"key": key, "png": base64.StdEncoding.EncodeToString(img)})
 	})
@@ -108,7 +109,7 @@ func (a *quarkLogin) qrRoutes(m *http.ServeMux) {
 		b, _ := io.ReadAll(io.LimitReader(r.Body, 128))
 		mu.Lock()
 		defer mu.Unlock()
-		if key == "" || key != string(b) || time.Now().After(expiry) {
+		if owner != a.session(r) || key == "" || key != string(b) || time.Now().After(expiry) {
 			http.Error(w, "二维码已过期，请刷新", http.StatusGone)
 			return
 		}
@@ -121,7 +122,7 @@ func (a *quarkLogin) qrRoutes(m *http.ServeMux) {
 			writeJSON(w, map[string]bool{"waiting": true})
 			return
 		}
-		key, token = "", ""
+		key, token, owner = "", "", ""
 		defer func() { client = nil }()
 		if reply.Status != 2000000 || reply.Data.Members.Ticket == "" {
 			http.Error(w, "扫码已取消或二维码已过期，请刷新", http.StatusGone)
@@ -132,6 +133,6 @@ func (a *quarkLogin) qrRoutes(m *http.ServeMux) {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		a.finishLogin(w, cookie)
+		a.finishLogin(w, r, cookie)
 	})
 }

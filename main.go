@@ -34,6 +34,7 @@ func openStore(file string) (store, error) {
 	db.SetMaxOpenConns(1)
 	_, err = db.Exec(`PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS banks(id TEXT PRIMARY KEY,title TEXT,n INTEGER,body BLOB,state TEXT DEFAULT '{}');
+ CREATE TABLE IF NOT EXISTS local_account(id INTEGER PRIMARY KEY CHECK(id=1),name TEXT NOT NULL,salt BLOB NOT NULL,sealed BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS preference(k TEXT PRIMARY KEY, v TEXT);
  CREATE TABLE IF NOT EXISTS assets(name TEXT PRIMARY KEY,body BLOB);`)
 	if err != nil {
@@ -111,12 +112,16 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 }
 
 func (s store) router(host string) http.Handler {
+	return s.webRouter(host, strings.HasPrefix(host, "127.0.0.1:") || host == "localhost")
+}
+
+func (s store) webRouter(host string, local bool) http.Handler {
 	mux := http.NewServeMux()
 	s.profileRoutes(mux)
 	s.excelRoutes(mux)
 	var drive *quarkLogin
-	if strings.HasPrefix(host, "127.0.0.1:") || host == "localhost" {
-		drive = &quarkLogin{}
+	if local {
+		drive = &quarkLogin{db: s}
 		drive.routes(mux)
 		s.updateRoutes(mux, newUpdater(platformTarget()))
 		s.learningRoutes(mux)
@@ -269,7 +274,8 @@ func (s store) router(host string) http.Handler {
 		writeBytes(w, data)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != host || (r.Method == "POST" && r.Header.Get("X-Quiz") != "1") {
+		origin := r.Header.Get("Origin")
+		if r.Host != host || (r.Method == "POST" && (r.Header.Get("X-Quiz") != "1" || (local && origin != "" && origin != "http://"+host))) {
 			http.Error(w, "拒绝跨站访问", http.StatusForbidden)
 			return
 		}
@@ -434,7 +440,7 @@ func main() {
 	if *publicHost != "" {
 		host = *publicHost
 	}
-	srv := &http.Server{Handler: s.router(host), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: s.webRouter(host, *publicHost == ""), ReadHeaderTimeout: 5 * time.Second}
 	run := func() {
 		if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)

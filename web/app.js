@@ -1103,6 +1103,7 @@ async function act(action) {
   if (practiceAction(a, x, r, q)) return;
   if (a === "close") return modal.close();
   if (a === "settings") return appSettings();
+  if (a === "account" && localStudy()) return localAccount();
   if (a === "shelf" && !solo) return openShelf();
   if (a === "chooseBank" && !solo) {
     modal.close();
