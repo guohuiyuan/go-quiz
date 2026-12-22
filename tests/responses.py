@@ -70,8 +70,10 @@ def check_lists(page, pdf):
     page.select_option("#sort", "desc")
     click("listExam")
     expect(page.locator("#count")).to_have_value("2")
-    expect(page.locator("#order")).to_have_value("desc")
-    assert page.evaluate("choose('exam')") == [1, 0]
+    expect(page.locator("#order")).to_have_value("original")
+    assert page.evaluate("choose()") == [0, 1]
+    page.select_option("#order", "desc")
+    assert page.evaluate("choose()") == [1, 0]
     click("close")
     page.fill("#query", "不存在的标签")
     expect(page.locator('[data-action="listExam"]')).to_be_disabled()
@@ -102,10 +104,10 @@ def check_lists(page, pdf):
         click("close")
         page.fill("#query", "数轴 填空")
         click("practice")
-        assert page.evaluate("choose('book')") == [0]
+        assert page.evaluate("choose()") == [0]
         click("close")
         click("listExam")
-        assert page.evaluate("choose('exam')") == [0]
+        assert page.evaluate("choose()") == [0]
         expect(page.locator("#kind option")).to_have_count(2)
         if pdf:
             with page.expect_request("**/pdf/mixed") as sent, page.expect_download() as dl:

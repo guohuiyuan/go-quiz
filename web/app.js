@@ -87,7 +87,7 @@ const nav = {
 };
 const modes = {
   book: ["顺序练习", "按章节，逐题看解析"],
-  random: ["随机练习", "打乱顺序，自由挑战"],
+  random: ["自选练习", "可按难度或随机抽题"],
   batch: ["整组对答案", "不限时，做完再看"],
   recite: ["背诵模式", "先回忆，再翻答案"],
   exam: ["模拟考试", "限时组卷，交卷评分"],
@@ -330,7 +330,7 @@ function home() {
    )
    .join("")}</div>${quickTools()}</section>
  ${studyHome()}
- <section class="box ladder"><div class="split"><h2>分段练习</h2><small>${personal() ? "初始分为估算值" : "按难度分随机抽题"}</small></div><div class="ranges">${ranges
+ <section class="box ladder"><div class="split"><h2>分段练习</h2><small>${personal() ? "初始分为估算值" : "按难度范围选题"}</small></div><div class="ranges">${ranges
    .map(([lo, hi, label], i) => {
      const size = all.filter((q) => level(q) >= lo && level(q) <= hi).length;
      return `<button data-action="range:${i}" ${size ? "" : "disabled"}>${label}<small>${size} 题</small></button>`;
@@ -500,11 +500,10 @@ function setup(
   section = "",
   source = "all",
   range = [800, 4000],
-  ascending = false,
   fromList = false,
 ) {
   const pool = fromList ? listMatches() : items();
-  const order = mode === "random" ? "" : select(
+  const order = select(
     "order",
     "出题顺序",
     [
@@ -513,7 +512,7 @@ function setup(
       ["desc", "难度从高到低"],
       ["random", "随机抽题"],
     ],
-    fromList && libraryOrder !== "orig" ? libraryOrder : ascending ? "asc" : "original",
+    "original",
   );
   const paperCounts = fromList ? new Map() : papers;
   if (fromList) {
@@ -527,7 +526,7 @@ function setup(
   let draft;
   function preview() {
     if (!$("#count").reportValidity() || !+$("#count").value) return;
-    return (draft ??= choose(mode));
+    return (draft ??= choose());
   }
   popup(
     mode === "exam" && !solo ? "知识点与难度组卷" : modes[mode][0],
@@ -555,11 +554,10 @@ function setup(
   );
   $("#scope").questionPool = pool;
   // null tracks the full match count, including when a filter is removed.
-  const defaultCount = mode === "exam" ? null : 10;
-  let wanted = defaultCount;
+  let wanted = null;
   $("#count").oninput = () => {
     draft = null;
-    wanted = Number($("#count").value) || defaultCount;
+    wanted = Number($("#count").value) || null;
   };
   modal.querySelector('[data-action="useAll"]').onclick = () => {
     wanted = null;
@@ -567,8 +565,9 @@ function setup(
   };
   modal.querySelector(".primary").onclick = () => {
     const ids = preview();
-    if (ids && (!$("#minutes") || $("#minutes").reportValidity()))
-      start(mode, ids);
+    if (!ids || ($("#minutes") && !$("#minutes").reportValidity())) return;
+    const orderMode = $("#order").value === "random" ? "random" : "book";
+    start(mode === "exam" ? "exam" : orderMode, ids);
   };
   if (!solo) bindPDF(preview);
   function adjust() {
@@ -628,11 +627,11 @@ function candidates() {
   );
   return unique(matches);
 }
-function choose(mode) {
-  let qs = candidates();
-  if ($("#order")?.value === "asc") qs.sort((a, b) => level(a) - level(b));
-  if ($("#order")?.value === "desc") qs.sort((a, b) => level(b) - level(a));
-  if (mode === "random" || $("#order")?.value === "random")
+function choose() {
+  const qs = candidates(), order = $("#order").value;
+  if (order === "asc") qs.sort((a, b) => level(a) - level(b));
+  if (order === "desc") qs.sort((a, b) => level(b) - level(a));
+  if (order === "random")
     for (let i = qs.length - 1; i > 0; i--) {
       let j = Math.floor(Math.random() * (i + 1));
       [qs[i], qs[j]] = [qs[j], qs[i]];
@@ -1185,10 +1184,10 @@ async function act(action) {
   if (a === "practice" || a === "listExam") {
     const mode = a === "listExam" ? "exam"
       : view === "notes" && state.settings.noteReview ? "recite" : "book";
-    return setup(mode, "", view === "banks" ? "all" : view, undefined, false, true);
+    return setup(mode, "", view === "banks" ? "all" : view, undefined, true);
   }
   if (a === "section")
-    return setup("book", sections()[x], "all", [800, 4000], true);
+    return setup("book", sections()[x]);
 
   if (a === "currentPDF" && !solo) {
     if (deferred(r) && !r.finished) return toast("交卷后可导出本卷");
