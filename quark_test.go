@@ -158,7 +158,48 @@ func TestQuarkLocalImport(t *testing.T) {
 	if json.Unmarshal([]byte(call("/remote/preview", body+"}", 200)), &preview) != nil || len(preview.Choices) != 1 || preview.Choices[0].ID != "quark" {
 		t.Fatal("preview")
 	}
-	call("/remote/commit", fmt.Sprintf(`{"token":%q,"index":0}`, preview.Token), 200)
+	commit := func(token string, want string) {
+		t.Helper()
+		var result []importResult
+		raw := call("/import/commit", fmt.Sprintf(`{"token":%q,"all":true}`, token), 200)
+		if json.Unmarshal([]byte(raw), &result) != nil || len(result) != 1 || result[0].Status != want {
+			t.Fatal(raw)
+		}
+	}
+	commit(preview.Token, "new")
+	const state = `{"run":{"pos":2},"history":[1],"levels":{"q1":1800}}`
+	if _, err = s.Exec("UPDATE banks SET state=? WHERE id='quark'", state); err != nil {
+		t.Fatal(err)
+	}
+	// A local copy and a share must resolve to the same bank, even without a session.
+	loggedIn := session
+	session = nil
+	input := string(testData("quark", 3))
+	stage := func(path, data, want string) string {
+		t.Helper()
+		var p remotePreview
+		if json.Unmarshal([]byte(call(path, data, 200)), &p) != nil || len(p.Choices) != 1 || p.Choices[0].Status != want || p.Choices[0].ID != "quark" {
+			t.Fatal("unexpected classification", path, want)
+		}
+		return p.Token
+	}
+	commit(stage("/import/preview", input, "same"), "same")
+	session = loggedIn
+	commit(stage("/remote/preview", body+"}", "same"), "same")
+	changed := stage("/import/preview", strings.Replace(input, "测试数据", "新版", 1), "replace")
+	check := func(expected string) {
+		t.Helper()
+		var got string
+		var count int
+		if err := s.QueryRow("SELECT count(*),state FROM banks").Scan(&count, &got); err != nil || count != 1 || got != expected {
+			t.Fatal(count, got, err)
+		}
+	}
+	check(state)
+	commit(changed, "replace")
+	check(`{"levels":{"q1":1800}}`)
+	stage("/remote/preview", body+"}", "replace")
+	check(`{"levels":{"q1":1800}}`)
 	call("/quark/logout", "", 200)
 	call("/remote/preview", body+"}", 401)
 	host = "quiz.example"

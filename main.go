@@ -60,7 +60,11 @@ func (s store) install(data []byte) (Bank, error) {
 	if err != nil {
 		return b, err
 	}
-	return s.saveBank(b, assets, nil)
+	opts, err := s.compareBanks(context.Background(), []bankOption{describeBank(b, assets)})
+	if err != nil {
+		return b, err
+	}
+	return s.saveBank(b, assets, &opts[0])
 }
 func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error) {
 	raw, err := json.Marshal(b)
@@ -80,7 +84,7 @@ func (s store) saveBank(b Bank, assets Assets, option *bankOption) (Bank, error)
 		}
 		isNew := option.Status == "new" || option.Status == "builtin"
 		if (isNew && err != sql.ErrNoRows) || (!isNew && (err != nil || sha256.Sum256(old) != option.prior)) {
-			return b, errors.New("本地题库已变化，请重新加载链接")
+			return b, errors.New("本地题库已变化，请重新导入")
 		}
 	}
 	keepRun := option != nil && option.Status == "same"
@@ -212,27 +216,12 @@ func (s store) webRouter(host string, local bool) http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		b, _, err := decode(data)
+		o, err := inspectBank(data, "")
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		papers := map[string]bool{}
-		for _, part := range b.PaperIndex {
-			papers[part.Paper] = true
-		}
-		ids := map[string]bool{}
-		n := 0
-		for _, q := range b.Questions {
-			if q.Paper != "" {
-				papers[q.Paper] = true
-			}
-			ids[q.ID] = true
-			if len(q.Audio) > 0 {
-				n++
-			}
-		}
-		writeJSON(w, map[string]any{"id": b.ID, "title": b.Title, "questions": len(ids), "papers": len(papers), "listening": n})
+		writeJSON(w, map[string]any{"id": o.ID, "title": o.Title, "questions": o.Unique, "papers": o.Papers, "listening": o.Listening})
 	})
 	mux.HandleFunc("POST /import", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))

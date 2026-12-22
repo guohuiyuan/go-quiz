@@ -22,15 +22,17 @@ import (
 )
 
 type bankOption struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	File   string `json:"file"`
-	Count  int    `json:"count"`
-	Unique int    `json:"unique"`
-	Status string `json:"status"`
-	data   []byte
-	prior  [32]byte
-	digest [32]byte
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	File      string `json:"file"`
+	Count     int    `json:"count"`
+	Unique    int    `json:"unique"`
+	Papers    int    `json:"papers"`
+	Listening int    `json:"listening"`
+	Status    string `json:"status"`
+	data      []byte
+	prior     [32]byte
+	digest    [32]byte
 }
 
 // A corrected diagram changes the exercise even when its file name stays the same.
@@ -55,12 +57,28 @@ func inspectBank(data []byte, file string) (bankOption, error) {
 	if err != nil {
 		return bankOption{}, err
 	}
-	ids := map[string]bool{}
+	o := describeBank(b, assets)
+	o.File, o.data = file, data
+	return o, nil
+}
+
+func describeBank(b Bank, assets Assets) bankOption {
+	ids, papers := map[string]bool{}, map[string]bool{}
+	for _, part := range b.PaperIndex {
+		papers[part.Paper] = true
+	}
+	listening := 0
 	for _, q := range b.Questions {
 		ids[q.ID] = true
+		if q.Paper != "" {
+			papers[q.Paper] = true
+		}
+		if len(q.Audio) > 0 {
+			listening++
+		}
 	}
 	canonical, _ := json.Marshal(b)
-	return bankOption{digest: contentDigest(canonical, assets), ID: b.ID, Title: b.Title, File: file, Count: len(b.Questions), Unique: len(ids), data: data}, nil
+	return bankOption{digest: contentDigest(canonical, assets), ID: b.ID, Title: b.Title, Count: len(b.Questions), Unique: len(ids), Papers: len(papers), Listening: listening}
 }
 
 // Repository archives have a generated top directory. Inspect only JSON and
@@ -211,6 +229,13 @@ func fetchOptions(ctx context.Context, link remoteLink, fetch fetchFunc) ([]bank
 	if err != nil {
 		return nil, err
 	}
+	if link.singleBank {
+		o, err := inspectBank(data, "")
+		if err != nil {
+			return nil, err
+		}
+		return []bankOption{o}, nil
+	}
 	return discoverBanks(ctx, data, link.folder)
 }
 
@@ -219,10 +244,15 @@ func (s store) remoteOptions(ctx context.Context, link remoteLink, fetch fetchFu
 	if err != nil {
 		return nil, err
 	}
+	return s.compareBanks(ctx, opts)
+}
+
+// Compare normalized questions and media, independent of the file's name and origin.
+func (s store) compareBanks(ctx context.Context, opts []bankOption) ([]bankOption, error) {
 	for i := range opts {
 		o := &opts[i]
 		var old []byte
-		err = s.QueryRowContext(ctx, "SELECT body FROM banks WHERE id=?", o.ID).Scan(&old)
+		err := s.QueryRowContext(ctx, "SELECT body FROM banks WHERE id=?", o.ID).Scan(&old)
 		if err == sql.ErrNoRows {
 			o.Status = "new"
 			continue
@@ -300,7 +330,7 @@ func (s store) installAll(opts []bankOption) []importResult {
 			// Avoid decoding and rewriting every image in unchanged banks.
 			var current []byte
 			if err := s.QueryRow("SELECT body FROM banks WHERE id=?", o.ID).Scan(&current); err != nil || sha256.Sum256(current) != o.prior {
-				result.Error = "本地题库已变化，请重新加载链接"
+				result.Error = "本地题库已变化，请重新导入"
 			}
 		} else if _, err := s.installOption(o); err != nil {
 			result.Error = err.Error()
@@ -359,46 +389,13 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		}
 		writeJSON(w, map[string]string{"mirror": mirror})
 	})
-	mux.HandleFunc("POST /remote/preview", func(w http.ResponseWriter, r *http.Request) {
-		var input struct{ URL, Mirror, Passcode string }
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10)).Decode(&input) != nil {
-			http.Error(w, "链接无效", 400)
-			return
-		}
-		var link remoteLink
-		var err error
-		var owner string
-		loader := fetch
-		if strings.HasPrefix(input.URL, "https://pan.quark.cn/") {
-			if drive == nil || input.Mirror != "" {
-				http.Error(w, "夸克导入仅支持本机直连", http.StatusForbidden)
-				return
-			}
-			if !drive.authenticated(r) {
-				loginRequired(w)
-				return
-			}
-			owner = drive.session(r)
-			cookie := drive.lookup(r)
-			if cookie == "" {
-				http.Error(w, "请先登录夸克", http.StatusUnauthorized)
-				return
-			}
-			loader = func(ctx context.Context, _ remoteLink, _ int64) ([]byte, error) {
-				return downloadQuark(ctx, newDrive(ctx, cookie), cookie, input.URL, input.Passcode)
-			}
-		} else {
-			link, err = resolveLink(input.URL, input.Mirror)
-			if err != nil {
-				http.Error(w, err.Error(), 400)
-				return
-			}
-		}
+	// Only the source differs. Both paths preview the exact bytes that will be committed.
+	stage := func(w http.ResponseWriter, r *http.Request, link remoteLink, owner string, loader fetchFunc) {
 		select {
 		case busy <- struct{}{}:
 			defer func() { <-busy }()
 		default:
-			http.Error(w, "正在下载，请稍后重试", http.StatusConflict)
+			http.Error(w, "正在处理题库，请稍后重试", http.StatusConflict)
 			return
 		}
 		opts, err := s.remoteOptions(r.Context(), link, loader)
@@ -433,8 +430,51 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		})
 		mu.Unlock()
 		writeJSON(w, batch)
+	}
+	mux.HandleFunc("POST /import/preview", func(w http.ResponseWriter, r *http.Request) {
+		stage(w, r, remoteLink{singleBank: true}, "", func(_ context.Context, _ remoteLink, limit int64) ([]byte, error) {
+			return io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+		})
 	})
-	mux.HandleFunc("POST /remote/commit", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /remote/preview", func(w http.ResponseWriter, r *http.Request) {
+		var input struct{ URL, Mirror, Passcode string }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 12<<10)).Decode(&input) != nil {
+			http.Error(w, "链接无效", 400)
+			return
+		}
+		var link remoteLink
+		var err error
+		var owner string
+		loader := fetch
+		if strings.HasPrefix(input.URL, "https://pan.quark.cn/") {
+			if drive == nil || input.Mirror != "" {
+				http.Error(w, "夸克导入仅支持本机直连", http.StatusForbidden)
+				return
+			}
+			if !drive.authenticated(r) {
+				loginRequired(w)
+				return
+			}
+			link.singleBank = true
+			owner = drive.session(r)
+			cookie := drive.lookup(r)
+			if cookie == "" {
+				http.Error(w, "请先登录夸克", http.StatusUnauthorized)
+				return
+			}
+			loader = func(ctx context.Context, _ remoteLink, _ int64) ([]byte, error) {
+				return downloadQuark(ctx, newDrive(ctx, cookie), cookie, input.URL, input.Passcode)
+			}
+		} else {
+			link, err = resolveLink(input.URL, input.Mirror)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+		}
+		stage(w, r, link, owner, loader)
+	})
+	commit := func(w http.ResponseWriter, r *http.Request) {
 		var pick struct {
 			All   bool
 			Token string
@@ -448,7 +488,7 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 		batch := preview
 		if batch == nil || batch.Token != pick.Token || (!pick.All && (*pick.Index < 0 || *pick.Index >= len(batch.Choices))) {
 			mu.Unlock()
-			http.Error(w, "预览失效，请重新加载链接", http.StatusConflict)
+			http.Error(w, "预览失效，请重新导入", http.StatusConflict)
 			return
 		}
 		if batch.owner != "" && (!drive.authenticated(r) || drive.session(r) != batch.owner) {
@@ -480,7 +520,9 @@ func (s store) remoteRoutes(mux *http.ServeMux, fetch fetchFunc, drive *quarkLog
 			s.rememberMirror(batch.link.mirror)
 		}
 		writeBytes(w, []byte(bank.ID))
-	})
+	}
+	mux.HandleFunc("POST /import/commit", commit)
+	mux.HandleFunc("POST /remote/commit", commit) // Older clients.
 }
 
 // The import is already committed. A preference failure must not invite a retry.

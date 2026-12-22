@@ -19,6 +19,7 @@ const maxRemote = 64 << 20
 const ghProxy = "https://gh-proxy.com/"
 
 type remoteLink struct {
+	singleBank          bool // Uploaded files and Quark shares are standalone banks.
 	download            string
 	folder              string
 	mirror              string

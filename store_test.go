@@ -50,6 +50,11 @@ func TestAPI(t *testing.T) {
 	original := call("GET", "/bank/fixture", "", false, 200)
 	call("POST", "/import", original, true, 200)
 	state := call("GET", "/state/fixture", "", false, 200)
+	if !strings.Contains(state, "history") || !strings.Contains(state, "run") || !strings.Contains(state, "q1") {
+		t.Fatal("same file reset progress", state)
+	}
+	call("POST", "/import", strings.Replace(original, "测试数据fixture", "更新后的题库", 1), true, 200)
+	state = call("GET", "/state/fixture", "", false, 200)
 	if strings.Contains(state, "history") || strings.Contains(state, "run") || !strings.Contains(state, "q1") {
 		t.Fatal(state)
 	}

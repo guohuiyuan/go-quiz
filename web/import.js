@@ -57,9 +57,7 @@ async function openImport(restore) {
  <button id="english1" class="compact">考研英语一</button><button id="english2" class="compact">考研英语二</button>
  </div>
  <div class="stack" id="quarkForm" hidden>
- <button id="quarkLocal" class="on">导入夸克已下载的文件</button>
- <small>本地导入无需会员或登录。ZIP 不用解压。</small>
- ${select("quarkBank", "在线转存 · 夸克题库", [["","使用粘贴的链接"], ...quarkBanks])}
+ ${select("quarkBank", "夸克题库", [["","使用粘贴的链接"], ...quarkBanks])}
  <label>提取码<input id="quarkCode" maxlength="4" autocomplete="off" placeholder="链接带码时自动填写"></label>
  <div id="driveLocked" class="stack">
  <small>在线转存需要先登录知晴。</small>
@@ -101,8 +99,8 @@ async function openImport(restore) {
  </div>
  <div id="localForm" class="stack" hidden>
  <label>选择题库文件<input type="file" id="file" accept=".json,.zip,.esq,.xlsx"></label>
- <small>可直接选择夸克下载的 ZIP、JSON 或 ESQ，单个文件不超过 64 MiB。无需会员或登录，ZIP 不用解压。也支持 ERRRC/xingcezhenti 原版压缩包。</small>
- <small>同 ID 导入会替换题目，清除当前练习和历史试卷，保留统计、错题、笔记、收藏与难度。</small>
+ <small>支持 ZIP、JSON 和 ESQ，单个文件不超过 64 MiB。夸克下载的题库和其他本地文件一样，直接选择原文件即可，无需登录或解压。</small>
+ <small>相同题库会保留进度，内容有变化时会先请你确认。</small>
  ${btn("install", "确认导入", "primary")}
  </div>
  <small id="importNotice" role="status" hidden></small>
@@ -255,7 +253,7 @@ async function openImport(restore) {
     online.setAttribute("aria-pressed", String(!useFile));
     $("#onlineForm").hidden = useFile;
     $("#localForm").hidden = !useFile;
-    if (useFile) cookie.value = "";
+    if (useFile) { cookie.value = ""; resetFile(); }
     else input.focus();
   }
   $("#editLink").onclick = () => {
@@ -265,14 +263,13 @@ async function openImport(restore) {
   };
   $("#excelTab").onclick = openExcel;
   local.onclick = () => tab(true);
-  $("#quarkLocal").onclick = () => {
-    tab(true);
-    const picker = $("#file");
-    picker.value = "";
-    picker.focus();
-    picker.click();
-  };
-  $("#file").onchange = () => message();
+  const install = modal.querySelector('[data-action="install"]');
+  function resetFile() {
+    batch = null;
+    install.textContent = "确认导入";
+    message();
+  }
+  $("#file").onchange = resetFile;
   online.onclick = () => tab(false);
   input.oninput = () => {
     code.value = quarkURL(input.value)?.code || "";
@@ -380,44 +377,50 @@ async function openImport(restore) {
     }
   }
   async function commit(file) {
-    const controls = modal.querySelectorAll("button,input,select");
-    const action = file ? modal.querySelector('[data-action="install"]') : read;
+    if (committing) return;
+    const controls = [...modal.querySelectorAll("button:enabled,input:enabled,select:enabled")];
+    const action = file ? install : read;
     committing = true;
-    controls.forEach((e) => (e.disabled = true));
-    modal.oncancel = (e) => e.preventDefault();
-    action.textContent = "正在保存…";
+    controls.forEach(e => e.disabled = true);
+    modal.oncancel = e => e.preventDefault();
     message();
     try {
       await pending;
-      if (file) {
-        const id = await request("/import", file);
-        modal.close();
-        await load(id);
-        toast("导入完成");
-      } else {
-        const results = JSON.parse(
-          await request(
-            "/remote/commit",
-            JSON.stringify({ token: batch.token, all: true }),
-          ),
-        );
-        const opened =
-          results.find((o) => o.status === "new") ||
-          results.find((o) => o.status === "replace") ||
-          results.find((o) => !o.error && o.id === bank?.id) ||
-          results.find((o) => !o.error);
-        if (opened) await load(opened.id);
-        showResults(results);
+      if (file && !batch) {
+        action.textContent = "正在检查题库…";
+        batch = JSON.parse(await request("/import/preview", file));
+        const item = batch.choices[0];
+        const changed = item.status === "replace";
+        if (changed || /\.esq$/i.test(file.name)) {
+          const summary = [item.title, item.papers && item.papers+" 卷", item.unique+" 题",
+            item.listening && "听力 "+item.listening+" 题"].filter(Boolean).join(" · ");
+          action.textContent = changed ? "确认更新题库" : "确认导入";
+          message(summary + (changed
+            ? "。更新会清除当前练习和历史试卷，保留统计、错题、收藏、笔记和难度。请再次确认导入。"
+            : "。请再次确认导入。"), changed);
+          return;
+        }
       }
+      action.textContent = "正在保存…";
+      const results = JSON.parse(await request("/import/commit", JSON.stringify({token:batch.token, all:true})));
+      if (file && results[0].error) throw Error(results[0].error);
+      const opened = results.find(o => o.status === "new") ||
+        results.find(o => o.status === "replace") ||
+        results.find(o => !o.error && o.id === bank?.id) ||
+        results.find(o => !o.error);
+      if (file) modal.close();
+      if (opened) await load(opened.id);
+      if (file) toast(opened.status === "same" ? "题库已是最新，进度已保留" : "导入完成");
+      else showResults(results);
     } catch (e) {
       committing = false;
-      if (!file) reset();
-      else action.textContent = "确认导入";
+      if (file) resetFile();
+      else reset();
       if (modal.open) message(e.message, true);
       else toast(e.message);
     } finally {
       committing = false;
-      controls.forEach((e) => (e.disabled = false));
+      controls.forEach(e => e.disabled = false);
       modal.oncancel = null;
     }
   }
@@ -426,23 +429,13 @@ async function openImport(restore) {
     else if (batch) commit();
     else getChoices();
   }
-  let checked;
-  modal.querySelector('[data-action="install"]').onclick = async () => {
+  install.onclick = () => {
     const file = $("#file").files[0];
     if (!file) return message("请先选择文件。", true);
     if (/\.xlsx$/i.test(file.name)) return openExcel(file);
     if (file.size > 64 * 1024 * 1024) return message("题库文件超过 64 MiB，请选择较小的题库。", true);
     if (!file.size || /\.(?:downloading|crdownload|part|tmp|qdownload)$/i.test(file.name))
       return message("文件还没下载完成，请等下载结束后重新选择。", true);
-    if (checked !== file && /\.esq$/i.test(file.name)) {
-      try {
-        const info=JSON.parse(await request("/preview",file));
-        if ($("#file")?.files[0] !== file) return;
-        checked=file;
-        message(`${info.title} · ${info.papers} 卷 · ${info.questions} 题（含听力 ${info.listening} 题）。${banks.some(b=>b.id===info.id) ? "将替换已有题库。" : ""}请再次确认导入。`);
-      } catch(e) { message(e.message,true); }
-      return;
-    }
     commit(file);
   };
   if (restore) {

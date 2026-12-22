@@ -111,6 +111,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click(a, "close")
         click(a, "import")
         a.click("#quarkTab")
+        expect(a.locator('#onlineTab')).to_have_attribute("aria-pressed", "true")
+        expect(a.locator("#quarkLocal")).to_have_count(0)
         expect(a.locator("#readLink")).to_be_disabled()
         expect(a.locator("#readLink")).not_to_be_visible()
         assert a.locator("#quarkBank option").count() >= 7
@@ -120,8 +122,10 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
             if "/quark/" in req.url or "/remote/preview" in req.url or "/remote/commit" in req.url:
                 cloud_calls.append(req.url)
         a.on("request", observe)
+        a.click("#localTab")
+        expect(a.locator("#quarkForm")).not_to_be_visible()
         with a.expect_file_chooser() as chooser:
-            a.click("#quarkLocal")
+            a.click("#file")
         expect(a.locator("#localTab")).to_have_attribute("aria-pressed", "true")
         chooser.value.set_files({"name": "sample.zip.part", "mimeType": "application/octet-stream", "buffer": b"partial"})
         click(a, "install")
@@ -130,6 +134,18 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         a.set_input_files("#file", {"name": "夸克下载 (1).json", "mimeType": "application/json", "buffer": bank})
         click(a, "install")
         expect(a.locator(".hero")).to_contain_text("Offline")
+        click(a, "import")
+        a.click("#localTab")
+        a.set_input_files("#file", {"name":"changed.json", "mimeType":"application/json", "buffer":bank.replace(b"Offline", b"Updated")})
+        click(a, "install")
+        expect(a.locator("#importNotice")).to_contain_text("清除当前练习")
+        expect(a.locator(".hero")).to_contain_text("Offline")
+        # Changing the file discards the previous confirmation, even for the same ID.
+        a.set_input_files("#file", {"name":"renamed.json", "mimeType":"application/json", "buffer":bank})
+        click(a, "install")
+        expect(a.locator("dialog")).not_to_be_visible()
+        expect(a.locator(".hero")).to_contain_text("Offline")
+        expect(a.locator("#toast")).to_contain_text("进度已保留")
         assert not cloud_calls, cloud_calls
         a.remove_listener("request", observe)
         click(a, "import")
