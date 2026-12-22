@@ -917,6 +917,16 @@ nav .on {
 .ranges button:nth-child(3):before {
   background: #c5563c;
 }
+.section-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chapters .section-filters { margin-bottom: 12px; }
+.section-filters select { width: auto; max-width: 100%; }
+.section-filters input { flex: 1 1 130px; min-width: 0; }
+.chapters .chapter[hidden], dialog .unit[hidden] { display: none; }
 .chapters .chapter,
 .chapter:hover:enabled {
   border: 0;
@@ -934,6 +944,8 @@ nav .on {
 }
 .chapter-name {
   text-align: left;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   flex: 1;
 }
 .chapter .bar {
@@ -1600,6 +1612,7 @@ label.toggle input {
   .chapter .bar {
     display: none;
   }
+  .chapters .chapter { gap: 9px; }
   .chapter small {
     min-width: 0;
   }

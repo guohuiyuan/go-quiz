@@ -851,6 +851,8 @@ function feedbackLink() {
 }
 
 function directory(byPaper = false, reverse = false) {
+  const previous = modal.open ? modal : main;
+  const filters = previous.querySelector(".section-filters");
   const labels = byPaper ? [...papers.keys()] : sections();
   const data = labels.map((label, index) => ({
     label,
@@ -885,6 +887,7 @@ function directory(byPaper = false, reverse = false) {
    })
    .join("")}</div>`,
   );
+  if (!byPaper) sectionFilters(modal, ".unit", data.map((row) => row.label), filters);
 }
 function practiceAction(a, x, r, q) {
   switch (a) {

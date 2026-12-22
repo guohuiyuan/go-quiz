@@ -326,6 +326,7 @@ function home() {
  </div></div>
  <footer>知晴　·　${solo ? "github.com/guohuiyuan/go-quiz" : '<a href="https://github.com/guohuiyuan/go-quiz" target="_blank" rel="noopener">Go Quiz 源代码</a>'}　·　程序 AGPL v3${personal() ? "　·　题库 ERRRC/xingcezhenti，适用原许可" : ""}</footer>`;
   bindCalendar();
+  sectionFilters(main.querySelector(".chapters"), ".chapter", sections());
 }
 const ranges = [
   [800, 1700, "≤ 1700"],
@@ -365,6 +366,39 @@ function switcher() {
 }
 function sections() {
   return [...new Set(items().map((q) => q.section))];
+}
+// Filter rendered rows in place so practice actions keep their original section indices.
+function sectionFilters(root, selector, labels, copyFrom) {
+  if (labels.length < 4) return;
+  const prefixes = labels.map((s) => s.includes(" · ") ? s.split(" · ")[0].trim() : "");
+  const groups = [...new Set(prefixes.filter(Boolean))];
+  const grouped = groups.length > 1 && groups.length < labels.length;
+  if (!grouped && labels.length < 10) return;
+  const rows = [...root.querySelectorAll(selector)];
+  const tools = document.createElement("div");
+  tools.className = "section-filters";
+  tools.innerHTML = `${grouped ? `<select aria-label="专题分组"><option value="">全部分组</option>${groups.map((s) => `<option>${esc(s)}</option>`).join("")}</select>` : ""}
+    <input type="search" placeholder="搜索专题" aria-label="搜索专题">
+    <small role="status"></small>`;
+  rows[0].before(tools);
+  const group = tools.querySelector("select"), search = tools.querySelector("input");
+  if (copyFrom) {
+    if (group) group.value = copyFrom.querySelector("select")?.value || "";
+    search.value = copyFrom.querySelector("input").value;
+  }
+  function filter() {
+    const words = search.value.trim().toLowerCase().split(/\s+/);
+    let count = 0;
+    rows.forEach((row, i) => {
+      row.hidden = !!group?.value && group.value !== prefixes[i] ||
+        !words.every((word) => labels[i].toLowerCase().includes(word));
+      if (!row.hidden) count++;
+    });
+    tools.querySelector("small").textContent = count ? `${count} 个专题` : "没有匹配的专题";
+  }
+  search.oninput = filter;
+  if (group) group.onchange = filter;
+  filter();
 }
 function options(list) {
   return [["", "全部"], ...list.map((v) => [v, v])];
