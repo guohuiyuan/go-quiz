@@ -21,7 +21,8 @@ type shelfCard struct {
 
 func (c *shelfCard) summarize(body, state []byte) error {
 	var content struct {
-		Questions []struct {
+		PaperIndex []struct{ OCRSource string }
+		Questions  []struct {
 			ID, Section, OCRSource string
 			Rating                 int
 		}
@@ -38,6 +39,12 @@ func (c *shelfCard) summarize(body, state []byte) error {
 	}
 	seen, sections := map[string]bool{}, map[string]bool{}
 	sources := map[string]bool{}
+	for _, part := range content.PaperIndex {
+		if !sources[part.OCRSource] {
+			sources[part.OCRSource] = true
+			c.Sources = append(c.Sources, part.OCRSource)
+		}
+	}
 	for _, q := range content.Questions {
 		if q.OCRSource != "" && !sources[q.OCRSource] {
 			sources[q.OCRSource] = true

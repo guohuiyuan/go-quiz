@@ -131,7 +131,12 @@ func (s store) router(host string) http.Handler {
 	mux.HandleFunc("GET /audio/{id}/{file}", s.audioHandler)
 	mux.HandleFunc("GET /shelf", s.shelf)
 	mux.HandleFunc("GET /banks", func(w http.ResponseWriter, r *http.Request) {
-		rows, err := s.Query("SELECT id,title,n FROM banks ORDER BY id=(SELECT v FROM preference WHERE k='current') DESC,rowid")
+		// Older installations stored one row per paper occurrence. Keep their positional history intact.
+		rows, err := s.Query(`SELECT id,title,
+        CASE WHEN id=? AND instr(body,'"paperIndex":')=0 THEN
+          (SELECT count(DISTINCT json_extract(value,'$.id')) FROM json_each(CAST(body AS TEXT),'$.questions'))
+        ELSE n END
+        FROM banks ORDER BY id=(SELECT v FROM preference WHERE k='current') DESC,rowid`, personal)
 		if err != nil {
 			http.Error(w, err.Error(), 500)
 			return
@@ -204,14 +209,21 @@ func (s store) router(host string) http.Handler {
 			return
 		}
 		papers := map[string]bool{}
+		for _, part := range b.PaperIndex {
+			papers[part.Paper] = true
+		}
+		ids := map[string]bool{}
 		n := 0
 		for _, q := range b.Questions {
-			papers[q.Paper] = true
+			if q.Paper != "" {
+				papers[q.Paper] = true
+			}
+			ids[q.ID] = true
 			if len(q.Audio) > 0 {
 				n++
 			}
 		}
-		writeJSON(w, map[string]any{"id": b.ID, "title": b.Title, "questions": len(b.Questions), "papers": len(papers), "listening": n})
+		writeJSON(w, map[string]any{"id": b.ID, "title": b.Title, "questions": len(ids), "papers": len(papers), "listening": n})
 	})
 	mux.HandleFunc("POST /import", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<20))

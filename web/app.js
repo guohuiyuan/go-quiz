@@ -12,7 +12,6 @@ const icons = {
   wrong: "M5 3h14v18H5zM9 8l6 6m0-6-6 6",
   fav: "M12 2l3 6.6 7 1-5 5 1.2 7L12 18l-6.2 3.6 1.2-7-5-5 7-1Z",
   history: "M3 11a9 9 0 1 1 2 7M3 4v7h6m3-4v6l3 2",
-  moon: "M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   close: "M6 6l12 12M18 6 6 18",
   random:
@@ -120,7 +119,19 @@ const unique = (qs) => {
 };
 const key = () => "go-quiz-v1-" + bank.id;
 const current = () => review || state.run;
-const items = () => bank.questions;
+// Saved runs and PDFs use original paper positions, including on older installs.
+let paperItems;
+const items = () => paperItems;
+function indexPapers(b) {
+  if (!b.paperIndex) return b.questions;
+  const byID = new Map(b.questions.map(q => [q.id, q]));
+  return b.paperIndex.flatMap(({ paper, ocrSource, ids, materials }) =>
+    ids.map(id => {
+      const q = byID.get(id);
+      return { ...q, paper, ocrSource, material: materials && Object.hasOwn(materials, id) ? materials[id] : q.material };
+    }),
+  );
+}
 const progress = (q) => state.data[q.id] || {};
 const subset = (type) =>
   all.filter((q) =>
@@ -187,7 +198,7 @@ async function load(id) {
   else [banks, platformPackaging] = await Promise.all([request("/banks"), request("/platform-packaging")]);
   if (!banks.length) {
     state = {};
-    main.innerHTML = `<section class="stack box"><img width="72" src="logo.png" alt=""><h2>知晴</h2><p>导入行测真题或自己的题库，开始练习。</p>${btn("import", "导入题库", "primary")}${btn("excel","Excel 建库")}${localStudy()?btn("learn:config","模型配置"):""}</section>`;
+    main.innerHTML = `<section class="stack box"><img width="72" src="logo.png" alt=""><h2>知晴</h2><p>导入行测真题或自己的题库，开始练习。</p>${btn("import", "导入题库", "primary")}${btn("excel","Excel 建库")}${btn("settings","设置","on","settings")}</section>`;
     return;
   }
   bank = solo
@@ -217,10 +228,12 @@ async function load(id) {
     data: Object.assign(Object.create(null), saved.data),
     levels: Object.assign(Object.create(null), saved.levels),
   };
+  delete state.byPaper;
+  paperItems = indexPapers(bank);
   distinct = unique(items());
   initPractice();
   if (recovered) save();
-  all = state.byPaper ? items() : distinct;
+  all = distinct;
   papers = new Map();
   for (const { paper } of items())
     if (paper) papers.set(paper, (papers.get(paper) || 0) + 1);
@@ -238,7 +251,7 @@ function head() {
       .map(([k, n]) => btn(k, n, view === k ? "on" : "", k))
       .join(
         "",
-      )}</nav>${view === "run" ? runTools(current()) : `<div class="tools">${solo ? "" : btn("import", "导入", "compact", "plus")}<button data-action="theme" aria-label="切换明暗主题">${icon("moon")}</button></div>`}</div>`;
+      )}</nav>${view === "run" ? runTools(current()) : `<div class="tools">${solo ? "" : btn("import", "导入", "compact", "plus")}${btn("settings", "设置", "primary settings-open", "settings")}</div>`}</div>`;
 }
 function render(v) {
   clearTimeout(autoAdvance);
@@ -304,7 +317,7 @@ function home() {
  ${practiceHeatmap()}
  <div class="progress"><div class="split"><small>题库进度</small><b>${pct}%</b></div><div class="bar"><i style="width:${pct}%"></i></div>
  <div class="split"><small>正确率　${n ? Math.round((correct * 100) / n) + "%" : "—"}</small>${btn("history", "学习记录", "flat compact")}</div></div>
- <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>${counter()}
+ <div class="bankpick">${solo ? esc(bank.title) : switcher()}${btn("about", personal() ? "仅限个人学习 · 来源与许可" : "题库来源与许可", "flat compact")}</div>
  </section></aside>
  <div class="stack"><section class="box"><div class="split"><h2>练习模式</h2>${btn("setup:exam", solo ? "知识点与难度组卷" : "知识点与难度组卷 / PDF", "on compact", "settings")}</div>
  <div class="modes">${Object.entries(modes)
@@ -346,12 +359,8 @@ function updateBar() {
 window.addEventListener("scroll", updateBar, { passive: true });
 function bankSize() {
   return papers.size
-    ? `${papers.size} 套卷 · 卷内 ${items().length} 题 · 去重 ${distinct.length} 题`
+    ? `${papers.size} 套卷 · ${distinct.length} 题`
     : `${sections().length} 个章节　·　${all.length} 道题目`;
-}
-function counter() {
-  if (distinct.length === items().length) return "";
-  return `<div class="counter"><div class="row wrap">${btn("countMode:unique", "按题号去重", "compact " + (!state.byPaper ? "on" : ""))}${btn("countMode:paper", "按原卷计数", "compact " + (state.byPaper ? "on" : ""))}</div><small>同一题号的练习记录、收藏和难度共享</small></div>`;
 }
 function switcher() {
   return btn("shelf", "我的书架 · " + banks.length + " 本", "compact on shelf-open", "book") + select(
@@ -359,7 +368,7 @@ function switcher() {
     "",
     banks.map((b) => [
       b.id,
-      b.title + " · " + b.n + (b.id === "errrc-xingce" ? " 题次" : " 题"),
+      b.title + " · " + b.n + " 题",
     ]),
     bank.id,
   );
@@ -510,7 +519,7 @@ function setup(
   }
   popup(
     mode === "exam" && !solo ? "知识点与难度组卷" : modes[mode][0],
-    `<div class="stack">${context ? `<small class="list-context">来自${context} · ${state.byPaper ? pool.length : unique(pool).length} 题</small>` : ""}<div class="paper-fields stack">${select("section", "章节", options([...new Set(pool.map(q => q.section))]), section)}
+    `<div class="stack">${context ? `<small class="list-context">来自${context} · ${unique(pool).length} 题</small>` : ""}<div class="paper-fields stack">${select("section", "章节", options([...new Set(pool.map(q => q.section))]), section)}
  ${paperCounts.size ? select("paper", "试卷", [["", "全部试卷"], ...Array.from(paperCounts, ([p, n]) => [p, `${p} · ${n} 题`])], "") : ""}
  </div>${topicFields(pool)}${modeFields(mode, pool)}<div class="row wrap presets">${[[800, 4000, "全部"], ...ranges].map(([lo, hi, label]) => `<button class="compact" data-low="${lo}" data-high="${hi}">${label}</button>`).join("")}</div>
  <div class="fields">${scoreInput("min", "最低难度分", range[0])}${scoreInput("max", "最高难度分", range[1])}</div>
@@ -587,7 +596,7 @@ function setup(
       ? "请输入 800–4000 的整数"
       : +lo.value > +hi.value
         ? "最低分不能高于最高分"
-        : `匹配 ${n} 题 · ${personal() ? (state.byPaper ? "按原卷计数，含重复" : "已按题号去重") : "难度分范围 800–4000"}`;
+        : `匹配 ${n} 题 · 难度分范围 800–4000`;
     $("#count").max = n;
     $("#count").value = Math.min(wanted, n);
     modal.querySelector(".primary").disabled = !n;
@@ -631,7 +640,7 @@ function candidates() {
       level(q) <= hi &&
       (scope === "all" || inScope(q, scope)),
   );
-  return state.byPaper ? matches : unique(matches);
+  return unique(matches);
 }
 function choose(mode) {
   let qs = candidates();
@@ -950,8 +959,7 @@ function library() {
       <small>${esc(bank.title)}</small></div>
       <div class="row list-actions">${btn("practice", "开始练习", "", "book")}${btn("listExam", solo ? "组卷" : "组卷 / PDF", "primary", "exam")}</div>
     </div>
-    ${manage ? `<div class="manage-bank">${switcher()}${platformPackaging ? btn("package", "按平台打包", "compact") : ""}${personal() ? "" : btn("export", platformPackaging ? "导出题库 / 作品" : "导出题库", "compact")}</div>` : ""}
-    ${distinct.length !== items().length ? `<small>${bankSize()}</small>${counter()}` : ""}
+    ${manage ? `<div class="manage-bank">${switcher()}${personal() ? "" : btn("export", "导出题库", "compact")}</div>` : ""}
     ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
     <div class="searchbar"><input type="search" id="query" value="${esc(query)}" aria-label="搜索资料出处、题干、标签、题型、题号、试卷或难度" placeholder="搜索题目或出处">
     ${select("sort", "", [["orig","原始顺序"],["asc","难度升序"],["desc","难度降序"]], libraryOrder)}</div>
@@ -1056,7 +1064,7 @@ function listMatches(pool = listSearch()) {
 function results() {
   const base = listSearch();
   $("#libraryTags").sync(base);
-  const pool = listMatches(base), qs = state.byPaper ? pool : unique(pool);
+  const pool = listMatches(base), qs = unique(pool);
   if (libraryOrder !== "orig")
     qs.sort((a, b) => (level(a) - level(b)) * (libraryOrder === "asc" ? 1 : -1));
   page = Math.min(page, Math.max(0, Math.ceil(qs.length / 20) - 1));
@@ -1094,13 +1102,7 @@ async function act(action) {
   if (a in nav) return render(a);
   if (practiceAction(a, x, r, q)) return;
   if (a === "close") return modal.close();
-  if (a === "theme") {
-    document.documentElement.classList.toggle("dark");
-    try {
-      localStorage.setItem("theme", document.documentElement.className);
-    } catch {}
-    return;
-  }
+  if (a === "settings") return appSettings();
   if (a === "shelf" && !solo) return openShelf();
   if (a === "chooseBank" && !solo) {
     modal.close();
@@ -1115,11 +1117,11 @@ async function act(action) {
       `<div class="text">${esc(bank.source)}\n\n${esc(bank.license)}</div>${solo ? "" : btn("fontLicense", "PDF 字体许可 · Noto Serif SC", "flat compact")}`,
     );
   if (a === "package" && !solo && platformPackaging) return packageDialog();
-  if (a === "export") {
+  if (!solo && !personal() && (a === "export" || (a === "works" && platformPackaging))) {
     await pending;
     return popup(
       "导出 · " + esc(bank.title),
-      `<p>仅包含当前题库及修订难度，发布前请确认题目可分发。</p><div class="stack">${platformPackaging ? `<a class="btn" download href="/export/${bank.id}/bilibili">B 站 Toy · 网页 ZIP</a>` : ""}${items().some(q=>q.audio?.length || [q.stem,q.explanation,q.material,...(q.options||[])].some(v=>v?.includes("[img:"))) ? `<a class="btn" download href="/export/${bank.id}/bank">知晴媒体题库 ZIP</a>` : `<a class="btn" download href="/export/${bank.id}/json">知晴题库 JSON</a>`}${!platformPackaging || items().some(q=>q.audio?.length) ? "" : `<a class="btn" download href="/export/${bank.id}/douyin">抖音小站 · Canvas 源码 ZIP</a><small>抖音源码需用仓库 scripts/pack.py 调用官方 CLI 转换后投稿。</small>`}</div>`,
+      `<p>仅包含当前题库及修订难度，发布前请确认题目可分发。</p><div class="stack">${a === "works" ? `<a class="btn" download href="/export/${bank.id}/bilibili">B 站 Toy · 网页 ZIP</a>` : ""}${a === "works" ? "" : items().some(q=>q.audio?.length || [q.stem,q.explanation,q.material,...(q.options||[])].some(v=>v?.includes("[img:"))) ? `<a class="btn" download href="/export/${bank.id}/bank">知晴媒体题库 ZIP</a>` : `<a class="btn" download href="/export/${bank.id}/json">知晴题库 JSON</a>`}${a !== "works" || items().some(q=>q.audio?.length) ? "" : `<a class="btn" download href="/export/${bank.id}/douyin">抖音小站 · Canvas 源码 ZIP</a><small>抖音源码需用仓库 scripts/pack.py 调用官方 CLI 转换后投稿。</small>`}</div>`,
     );
   }
   if (a === "fontLicense" && !solo) {
@@ -1187,13 +1189,6 @@ async function act(action) {
     popup(`导出本卷 · ${r.ids.length} 题`, pdfControls());
     bindPDF(() => r.ids);
     return;
-  }
-  if (a === "countMode") {
-    state.byPaper = x === "paper";
-    all = state.byPaper ? items() : distinct;
-    page = 0;
-    save();
-    return render();
   }
   if (a === "resume") return render("run");
   if (a === "report") return render("report");
@@ -1326,6 +1321,7 @@ document.addEventListener("input", (e) => {
 
 try {
   applyTheme(localStorage.getItem("theme"));
+  document.documentElement.classList.toggle("no-petals", localStorage.getItem("hidePetals") === "true");
 } catch {}
 initToy();
 load().catch((e) => (main.textContent = e.message));

@@ -77,11 +77,11 @@ const bands = [
 ].filter(([lo, hi]) =>
   packaged.questions.some((q) => q.rating >= lo && q.rating <= hi),
 );
-const accent = "#285947",
-  ink = "#1c3028",
-  gray = "#515b50",
-  green = "#217049",
-  red = "#b63a25";
+const accent = "#b92d61",
+  ink = "#24242c",
+  gray = "#636674",
+  green = "#117563",
+  red = "#c13731";
 const images = new Map();
 function reset() {
   images.clear();
@@ -276,7 +276,7 @@ function button(x, y, w, h, label, fn, on = true) {
   buttons.push({ x, y, w, h, fn });
 }
 function draw() {
-  ctx.fillStyle = "#f6f3eb";
+  ctx.fillStyle = "#f7f8fb";
   ctx.fillRect(-left / scale, 0, canvas.width / scale, height + 1);
   buttons = [];
 
@@ -413,7 +413,7 @@ function draw() {
     if (style === 0 || reviewing)
       text("答对 " + right, 287, y, accent, 14, true);
     y += 25;
-    box(15, y, 330, 6, "#e7dfcc");
+    box(15, y, 330, 6, "#e6e4ee");
     box(15, y, (330 * (pos + 1)) / pool.length, 6, accent);
     y += 20;
     if (q.material) y = para(q.material, 15, y, 330, largeText ? 19 : 15, gray) + 10;
@@ -522,7 +522,7 @@ function draw() {
     );
     y += 65;
   }
-  ctx.fillStyle = "#f6f3eb";
+  ctx.fillStyle = "#f7f8fb";
   ctx.fillRect(0, 0, width, topY - 5);
   ctx.fillRect(0, bottom, width, height - bottom);
   limit = Math.max(0, y + scroll - bottom);
@@ -532,7 +532,7 @@ function draw() {
     return;
   }
   if (limit)
-    box(354, topY + ((bottom - topY - 32) * scroll) / limit, 4, 32, "#a79565");
+    box(354, topY + ((bottom - topY - 32) * scroll) / limit, 4, 32, "#fb7299");
 }
 canvas.addEventListener("pointerdown", (e) => {
   drag = { start: e.clientY, base: scroll, moved: false };

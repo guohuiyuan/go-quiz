@@ -39,7 +39,11 @@ func archiveName(id, name string) string {
 func mediaNames(b Bank) ([]string, error) {
 	seen := make(map[string]bool)
 	var names []string
-	for _, q := range b.Questions {
+	questions, err := b.paperQuestions()
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range questions {
 		for _, track := range q.Audio {
 			if !seen[track] {
 				names = append(names, track)

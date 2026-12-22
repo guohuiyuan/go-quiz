@@ -184,7 +184,7 @@ function dailyInfo() {
     left = Math.round((Date.parse(target) - Date.parse(today)) / 86400000);
   const r = state.run;
   return `<div class="daily-info"><div class="split"><small>坚持 ${Object.keys(state.days).length} 天</small><small>今日 ${dayCount(today)} 题</small></div>
- ${btn("prefs", left > 0 ? `距考试还有 ${left} 天` : left === 0 ? "今天考试，加油！" : "设置考试倒计时", "flat compact")}
+ ${left >= 0 ? `<small>${left ? `距考试还有 ${left} 天` : "今天考试，加油！"}</small>` : ""}
  ${r ? `<small>${runLabel(r)} · ${esc(items()[r.ids[r.pos]].section)} · ${r.pos + 1}/${r.ids.length}</small>` : ""}</div>`;
 }
 function quickTools() {
@@ -194,7 +194,6 @@ function quickTools() {
     ["notes", "笔记本"],
     ["rank", "排行榜"],
     ["pk", "双人 PK"],
-    ["prefs", "练习设置"],
   ]
     .map(([k, t]) => btn(k, t, "compact" + (k === "rank" ? " on" : "")))
     .join("")}</div>`;
@@ -222,7 +221,7 @@ function tagCatalog(pool, type) {
       if (type && t.type !== type) continue;
       const key = tagKey(t);
       if (!catalog.has(key)) catalog.set(key, {t, ids: new Set()});
-      catalog.get(key).ids.add(state.byPaper ? q : q.id);
+      catalog.get(key).ids.add(q.id);
     }
   }
   return catalog;
@@ -495,6 +494,64 @@ function switchMode(r, key) {
   if (key === "recite") r.revealed = {};
   r.randomOptions = !!state.settings.shuffle && !isReading(r);
 }
+function themePicker() {
+  let theme = "light";
+  try {
+    theme = localStorage.getItem("theme") || theme;
+  } catch {}
+  return select("themePick", "外观", [
+    ["light", "浅色"], ["dark", "深色"], ["system", "跟随系统"],
+  ], theme);
+}
+function setTheme(theme) {
+  applyTheme(theme);
+  try {
+    localStorage.setItem("theme", theme);
+  } catch {}
+}
+function appSettings() {
+  const ready = !!banks.length;
+  const link = (key, name, hint = "") =>
+    btn(key, `<span>${name}${hint ? `<small>${esc(hint)}</small>` : ""}</span>${icon("arrow")}`, "setting-link");
+  popup("设置", `<div class="settings-panel">
+    ${themePicker()}
+    ${checkField("blossoms", "首页飘落樱花", !document.documentElement.classList.contains("no-petals"))}
+    ${ready && !solo ? link("profile", "个人资料", nickname) : ""}
+    ${ready ? link("prefs", "练习设置", "字号、答题偏好与考试倒计时") : ""}
+    ${localStudy() ? (ready ? link("learn:pair", "局域网同步") : "") + link("learn:diagnose", "更新与诊断") : ""}
+    ${!solo ? `<div class="creator-setting">
+      ${checkField("platformPackaging", "按平台打包", platformPackaging)}
+      <small>开启后可在这里打包题库、导出平台作品</small>
+      <div id="platformActions" ${platformPackaging ? "" : "hidden"}>
+        ${ready ? link("package", "选择题库与平台") + (personal() ? "" : link("works", "导出当前题库作品")) : "<small>请先导入题库</small>"}
+      </div>
+    </div>` : ""}
+  </div>`);
+  $("#themePick").onchange = (e) => setTheme(e.target.value);
+  $("#blossoms").onchange = (e) => {
+    const hide = !e.target.checked;
+    document.documentElement.classList.toggle("no-petals", hide);
+    try {
+      localStorage.setItem("hidePetals", String(hide));
+    } catch {}
+  };
+  const toggle = $("#platformPackaging");
+  if (!toggle) return;
+  const actions = $("#platformActions");
+  toggle.onchange = async () => {
+    toggle.disabled = true;
+    try {
+      await request("/platform-packaging", String(toggle.checked));
+      platformPackaging = toggle.checked;
+      actions.hidden = !platformPackaging;
+    } catch (err) {
+      toggle.checked = platformPackaging;
+      toast(err.message);
+    } finally {
+      toggle.disabled = false;
+    }
+  };
+}
 function preferences() {
   const s = state.settings;
   const run = view === "run" ? current() : null;
@@ -503,10 +560,6 @@ function preferences() {
     : canSwitch(run)
       ? select("runFeedback", "本组模式", liveModes.map(([k,t]) => [k,t]), liveMode(run))
       : `<small>${run.finished ? "正在复盘" : "考试和双人 PK 交卷前不显示答案"}，可以调整阅读设置。</small>`;
-  let theme = "light";
-  try {
-    theme = localStorage.getItem("theme") || theme;
-  } catch {}
   const switches = [
     ["instant", "单选、判断点选即提交"],
     ["exclude", "显示选项排除按钮"],
@@ -526,37 +579,16 @@ function preferences() {
   popup(
     "练习设置",
     `<form id="preferences" class="stack">${modeField}
- <div class="fields">${select(
-   "themePick",
-   "主题",
-   [
-     ["light", "浅色"],
-     ["dark", "深色"],
-     ["system", "跟随系统"],
-   ],
-   theme,
- )}
+ <div class="${run ? "fields" : "stack"}">${run ? themePicker() : ""}
  <label>考试倒计时<input type="date" id="deadline" value="${esc(s.date)}"></label></div>
  <div class="fields">${size("bodySize", "题目字号", 18)}${size("explainSize", "解析字号", 17)}</div>
  <div class="setting-grid">${visibleSwitches.map(([k, t, d]) => checkField(k, t, s[k] ?? d)).join("")}</div>
- ${!run && !solo ? `<div class="creator-setting">${checkField("platformPackaging", "按平台打包", platformPackaging)}<small>在所有题库显示平台打包和作品导出入口</small></div>` : ""}
  <small>${run ? "保存后继续当前题。模拟考试、背诵和背题保留原选项顺序。" : "清空考试日期可关闭倒计时。"}</small>
  <div class="split">${btn("help", "使用帮助", "compact")}${run ? "" : btn("resetProgress", "重新刷题", "compact wrong")}<button type="submit" class="primary">保存设置</button></div></form>`,
   );
   modal.querySelectorAll("[data-action]").forEach((b) => (b.type = "button"));
   $("#preferences").onsubmit = async (e) => {
     e.preventDefault();
-    const toggle = $("#platformPackaging");
-    if (toggle && toggle.checked !== platformPackaging) {
-      const enabled = toggle.checked;
-      try {
-        await request("/platform-packaging", String(enabled));
-        platformPackaging = enabled;
-      } catch (err) {
-        return toast(err.message);
-      }
-      if (!toggle.isConnected) return;
-    }
     for (const [k] of visibleSwitches) s[k] = $("#" + k).checked;
     s.date = $("#deadline").value;
     if (!run) s.feedback = $("#defaultFeedback").value;
@@ -567,11 +599,7 @@ function preferences() {
     s.bodySize = +$("#bodySize").value;
     s.explainSize = +$("#explainSize").value;
     setFontSizes();
-    const theme = $("#themePick").value;
-    applyTheme(theme);
-    try {
-      localStorage.setItem("theme", theme);
-    } catch {}
+    if (run) setTheme($("#themePick").value);
     modal.close();
     save();
     render();
@@ -669,9 +697,9 @@ function saveCard(r) {
     rows.reduce((n, g) => n + 78 + Math.ceil(g.rows.length / cols) * 48, 0);
   if (canvas.height > 16000) return toast("答题卡过长，请分组练习后保存");
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fffef9";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#285947";
+  ctx.fillStyle = "#b92d61";
   ctx.font = "bold 32px sans-serif";
   ctx.fillText("知晴  /  " + bank.title, 40, 64, 1020);
   ctx.font = "23px sans-serif";
@@ -682,7 +710,7 @@ function saveCard(r) {
   );
   let y = 132;
   for (const group of rows) {
-    ctx.fillStyle = "#1c3028";
+    ctx.fillStyle = "#24242c";
     ctx.textAlign = "left";
     ctx.fillText(group.label, 40, y + 40);
     y += 68;
@@ -691,10 +719,10 @@ function saveCard(r) {
       const x = 40 + (i % cols) * 65,
         top = y + Math.floor(i / cols) * 48;
       ctx.fillStyle =
-        { on: "#825613", right: "#217049", wrong: "#b63a25" }[status] ||
-        "#e8eee4";
+        { on: "#93590e", right: "#117563", wrong: "#c13731" }[status] ||
+        "#ffeef4";
       ctx.fillRect(x, top, 60, 42);
-      ctx.fillStyle = status ? "white" : "#515b50";
+      ctx.fillStyle = status ? "white" : "#636674";
       ctx.fillText(k + 1, x + 30, top + 29, 56);
     });
     y += Math.ceil(group.rows.length / cols) * 48 + 10;
@@ -772,7 +800,7 @@ function scratch() {
   const layer = document.createElement("div");
   layer.id = "scratchLayer";
   layer.innerHTML = `<canvas aria-label="草稿纸"></canvas><div class="sketch-tools row wrap">
- <input type="color" value="#c54b29" aria-label="笔颜色"><input type="range" min="1" max="12" value="3" aria-label="线宽">
+ <input type="color" value="#e24270" aria-label="笔颜色"><input type="range" min="1" max="12" value="3" aria-label="线宽">
  <button class="compact">撤销</button><button class="compact">清空</button><button class="compact primary">收起</button></div>`;
   document.body.append(layer);
   const canvas = layer.querySelector("canvas"),
@@ -869,7 +897,7 @@ function directory(byPaper = false, reverse = false) {
  <small>${esc(bank.title)} · ${labels.length} ${byPaper ? "套卷" : "个章节"}</small>
  ${data
    .map(({ label, index, qs }) => {
-     const pool = state.byPaper ? qs : unique(qs);
+     const pool = unique(qs);
      const types = questionTypes(pool)
        .map((t) => {
          const group = pool.filter((q) => questionType(q) === t);

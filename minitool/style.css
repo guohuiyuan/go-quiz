@@ -3,8 +3,8 @@
 }
 body {
   margin: 0;
-  color: #1c3028;
-  background: #f6f3eb;
+  color: #24242c;
+  background: #f7f8fb;
   font:
     16px/1.6 system-ui,
     sans-serif;
@@ -23,7 +23,7 @@ nav {
 }
 header {
   margin-bottom: 20px;
-  color: #994127;
+  color: #b92d61;
 }
 img {
   width: 60px;
@@ -33,24 +33,24 @@ img {
 h1 {
   font-size: 23px;
   margin: 0;
-  color: #1c3028;
+  color: #24242c;
 }
 h2 {
   font-size: 19px;
 }
 section {
   padding: 18px;
-  background: #fffef9;
-  border: 1px solid #e2ddce;
+  background: #ffffff;
+  border: 1px solid #e9e8ef;
   border-radius: 16px;
 }
 button {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid #c5c5b5;
-  background: #fffef9;
-  color: #285947;
+  border: 1px solid #d6d8e2;
+  background: #ffffff;
+  color: #b92d61;
   display: block;
   width: 100%;
   padding: 10px;
@@ -62,9 +62,9 @@ button[hidden] {
 }
 button.active,
 .primary {
-  background: #285947;
+  background: #b92d61;
   color: white;
-  border-color: #285947;
+  border-color: #b92d61;
 }
 button.answer {
   background: #d9efce;
@@ -82,7 +82,7 @@ button:disabled {
 details,
 small {
   font-size: 14px;
-  color: #586258;
+  color: #646478;
 }
 #record {
   margin: 13px 0;
@@ -100,12 +100,12 @@ nav > * {
 select {
   width: 100%;
   margin: 6px 0 16px;
-  border: 1px solid #c5c5b5;
+  border: 1px solid #d6d8e2;
   border-radius: 10px;
   padding: 10px;
   font-size: 16px;
   background: white;
-  color: #285947;
+  color: #b92d61;
 }
 #practice img {
   display: block;
@@ -139,10 +139,10 @@ select {
   position: sticky;
   top: env(safe-area-inset-top);
   z-index: 1;
-  background: #f6f3eb;
+  background: #f7f8fb;
 }
 #practice.large { font-size: 20px; }
 #practice.large h2 { font-size: 23px; }
 
-.written { box-sizing:border-box; width:100%; padding:12px; font:inherit; color:inherit; background:transparent; border:1px solid #788879; border-radius:10px; }
+.written { box-sizing:border-box; width:100%; padding:12px; font:inherit; color:inherit; background:transparent; border:1px solid #9394a3; border-radius:10px; }
 textarea.written { min-height:8em; }

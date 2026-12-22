@@ -57,8 +57,7 @@ def click(name):
 def play():
     player = page.locator("#listening audio")
     player.evaluate("p=>p.play()")
-    page.wait_for_timeout(1000)
-    assert player.evaluate("p=>p.currentTime>0.15")
+    page.wait_for_function("p => p.currentTime > 0.15", arg=player.element_handle(), timeout=8000)
     return player
 
 
@@ -83,8 +82,7 @@ def test_run():
     click("home")
     expect(player).to_have_count(0)
     click("resume")
-    page.wait_for_timeout(1000)
-    assert player.evaluate("p=>p.currentTime>4")
+    page.wait_for_function("p => p.currentTime > 4", arg=player.element_handle(), timeout=8000)
     click("pick:B")
     click("submit")
     click("finish")

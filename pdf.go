@@ -37,13 +37,17 @@ func (s store) booklet(id string, req pdfRequest) ([]byte, error) {
 	if err := json.Unmarshal(state, &edits); err != nil {
 		return nil, err
 	}
+	questions, err := b.paperQuestions()
+	if err != nil {
+		return nil, err
+	}
 	var qs []Question
 	seen := map[int]bool{}
 	for _, i := range req.IDs {
-		if i < 0 || i >= len(b.Questions) || seen[i] {
+		if i < 0 || i >= len(questions) || seen[i] {
 			return nil, errors.New("试题序号无效，请重新组卷")
 		}
-		q := b.Questions[i]
+		q := questions[i]
 		if v := edits.Levels[q.ID]; validRating(v) {
 			q.Rating = v
 		}

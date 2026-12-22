@@ -127,7 +127,6 @@ function studyHome() {
     ${count ? btn("learn:listen", "听力练习", "primary") : ""}
     ${units ? btn("learn:units", "按卷 / 整篇练习") : ""}
     ${btn("learn:errors", "错题回顾")}
-    ${localStudy() ? btn("learn:chat", "学习助手") + btn("learn:pair", "局域网同步", "compact") + btn("learn:diagnose", "更新与诊断", "flat compact") : ""}
     ${btn("learn:words", "生词本" + (due ? " · 待复习 " + due : ""))}
     </div></section>`;
 }
@@ -161,9 +160,9 @@ function unitPicker(onlyAudio) {
       },
     );
   function sections() {
-    const list = qs.filter(
+    const list = unique(qs.filter(
       (q) => !$("#paperFilter").value || q.paper === $("#paperFilter").value,
-    );
+    ));
     $("#sectionChoice").innerHTML = select(
       "sectionFilter",
       "题型",
@@ -242,7 +241,6 @@ function studyTools(q, r, show, order) {
     ${q.points ? "<small>" + q.points + " 分</small>" : ""}
     ${r.whole && !r.finished ? btn("learn:pause", r.pausedAt ? "继续计时" : "暂停计时", "compact") : ""}
     ${q.unit || q.audio || /[a-zA-Z]{3}/.test(q.stem + (q.material || "")) ? btn("learn:word", "摘录生词", "compact") : ""}
-    ${localStudy() && show && !q.audio?.length ? btn("learn:chat", "请教本题", "compact") : ""}
     ${attempts.length && !r.end && (!deferred(r) || show || r.errors) ? `<details><summary>选择记录与历次错选</summary>${attempts.map((t) => `<p>${new Date(t.at).toLocaleDateString()} · ${t.ok && !show ? "已答对" : esc(displayLetters(order, t.choice)) + (t.ok ? " ✓" : " ×")}</p>`).join("")}</details>` : ""}
     </div>${show ? transcript(q) : ""}`;
 }
@@ -279,7 +277,7 @@ function errorPicker() {
   );
   function list() {
     const groups = new Map();
-    const selected = qs.filter((q) => {
+    const selected = unique(qs.filter((q) => {
       const p = progress(q);
       return (
         (!$("#errorPaper").value || q.paper === $("#errorPaper").value) &&
@@ -288,7 +286,7 @@ function errorPicker() {
           : $("#errorPick").value !== "recent" ||
             p.attempts?.some((t) => !t.ok && Date.now() - t.at < 7 * 86400000))
       );
-    });
+    }));
     for (const q of selected) {
       const key = [q.paper, q.section, q.unit].filter(Boolean).join(" · ");
       if (!groups.has(key)) groups.set(key, []);
@@ -410,7 +408,7 @@ function wordBook() {
   popup(
     "生词本",
     `<div class="stack">
-  <div class="row wrap"><input id="vSearch" placeholder="搜索单词、释义"><button id="newWord">添加</button><button id="reviewWords" class="primary">复习到期词</button></div>
+  <div class="row wrap"><input id="vSearch" placeholder="搜索单词、释义">${localStudy() ? btn("learn:config", "翻译设置", "compact") : ""}<button id="newWord">添加</button><button id="reviewWords" class="primary">复习到期词</button></div>
   <label class="row"><input id="frequent" type="checkbox">仅看高频词（摘录两次及以上）</label><div class="stack" id="wordList"></div></div>`,
   );
   function filtered() {
@@ -481,8 +479,6 @@ function learnAction(x, r, q) {
       return diagnostics();
     case "pair":
       return pairDevices();
-    case "chat":
-      return tutor.chat(view === "run" ? q : null);
     case "errors":
       return errorPicker();
     case "words":

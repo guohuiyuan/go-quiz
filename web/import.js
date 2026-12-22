@@ -138,7 +138,7 @@ async function openImport() {
     preview.innerHTML = `<b>${heading}</b><div class="bank-options">${items
       .map(
         (item) =>
-          `<div class="import-result"><span><strong>${esc(item.title)}</strong><small>${item.count} 题${item.unique && item.unique !== item.count ? ` · 去重 ${item.unique} 题` : ""}</small></span>
+          `<div class="import-result"><span><strong>${esc(item.title)}</strong><small>${item.unique || item.count} 题</small></span>
       <small class="${item.error ? "wrong" : ""}">${esc(item.error || (confirm ? { new: "待导入", same: "已是最新", replace: "待更新" } : status)[item.status])}</small></div>`,
       )
       .join("")}</div>
@@ -351,7 +351,7 @@ function shelfCover(id) {
 function shelfCard(card) {
   const current = card.id === bank.id;
   const pct = card.unique ? (100 * card.practiced) / card.unique : 0;
-  const count = card.count === card.unique ? "" : ` · ${card.count} 题次`;
+  const count = card.id === "errrc-xingce" || card.count === card.unique ? "" : ` · ${card.count} 题次`;
   // Chapters often repeat the course before the separator. Keep full names for search.
   const subjects = [...new Set(card.sections.map(s => s.split(/\s+·\s+/, 1)[0].trim()))];
   const brief = subjects.length > 6

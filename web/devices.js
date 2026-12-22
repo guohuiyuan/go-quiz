@@ -267,9 +267,9 @@ window.addEventListener("error", () => logEvent("页面错误", 0));
 window.addEventListener("unhandledrejection", () => logEvent("异步错误", 0));
 function diagnostics() {
   const summary = {
-    题目: items().length,
-    音轨: new Set(items().flatMap((q) => q.audio || [])).size,
-    历史试卷: state.history.length,
+    题目: banks.length ? all.length : 0,
+    音轨: new Set((bank?.questions || []).flatMap((q) => q.audio || [])).size,
+    历史试卷: state.history?.length || 0,
     生词: state.words?.length || 0,
     本次运行事件: diagnosticEvents.slice(),
   };

@@ -14,12 +14,14 @@ def click(page, name):
 
 
 def pair():
+    click(a, "settings")
     click(a, "learn:pair")
     a.select_option("#localIP", "127.0.0.1")
     a.click("#makePair")
     a.wait_for_timeout(230)
     code = a.input_value("#pairCode")
     assert code.startswith("127.0.0.1:")
+    click(b, "settings")
     click(b, "learn:pair")
     b.fill("#pairCode", code)
     b.click("#joinPair")
@@ -75,6 +77,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         click(a, "learn:words")
         expect(a.locator("#wordList")).not_to_contain_text("library")
         click(a, "close")
+        click(a, "settings")
         click(a, "learn:diagnose")
         a.route(
             "https://api.github.com/repos/guohuiyuan/go-quiz/releases/latest",

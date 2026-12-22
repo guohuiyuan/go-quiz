@@ -18,7 +18,11 @@ func TestReal(t *testing.T) {
 	b, a, err := decode(data)
 	ids := map[string]bool{}
 	papers := map[string]bool{}
-	for _, q := range b.Questions {
+	expanded, e := b.paperQuestions()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, q := range expanded {
 		ids[q.ID] = true
 		papers[q.Paper] = true
 		if strings.Contains(q.Stem+q.Explanation+q.Material+strings.Join(q.Options, ""), "<img") || strings.Contains(strings.Join(q.Options, ""), "✅") {
@@ -29,8 +33,27 @@ func TestReal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Questions) != 8418 || len(a) != 4595 || len(ids) != 3370 || len(papers) != 72 {
+	if len(expanded) != 8418 || (b.PaperIndex != nil && len(b.Questions) != 3370) || len(a) != 4595 || len(ids) != 3370 || len(papers) != 72 {
 		t.Fatal("unexpected dataset version")
+	}
+}
+
+func TestPaperIndex(t *testing.T) {
+	b := Bank{ID: personal, Questions: []Question{{ID: "q1", Paper: "甲", OCRSource: "甲.md", Material: "原材料"}},
+		PaperIndex: []PaperPart{
+			{Paper: "甲", OCRSource: "甲.md", IDs: []string{"q1"}},
+			{Paper: "乙", OCRSource: "乙.md", IDs: []string{"q1"}, Materials: map[string]string{"q1": ""}},
+			{Paper: "丙", OCRSource: "丙.md", IDs: []string{"q1"}, Materials: map[string]string{"q1": "另一份材料"}},
+		}}
+	qs, err := b.paperQuestions()
+	if err != nil || len(qs) != 3 || qs[0].Material != "原材料" || qs[1].Material != "" || qs[2].Material != "另一份材料" || qs[2].OCRSource != "丙.md" || qs[2].Paper != "丙" {
+		t.Fatal(qs, err)
+	}
+	for _, ids := range [][]string{{"q1", "q1"}, {"missing"}, nil} {
+		b.PaperIndex[1].IDs = ids
+		if _, err = b.paperQuestions(); err == nil {
+			t.Errorf("accepted invalid references %v", ids)
+		}
 	}
 }
 

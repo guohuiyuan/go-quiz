@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright, expect
 
 def frame():
     header = b"assistantResponseEvent"
-    data = b'{"content":"OK"}'
+    data = json.dumps({"content": '{"meaning":"词义"}'}).encode()
     start = struct.pack(">II", len(header) + len(data) + 16, len(header))
     body = start + struct.pack(">I", zlib.crc32(start)) + header + data
     return body + struct.pack(">I", zlib.crc32(body))
@@ -35,18 +35,17 @@ def mock(route):
         route.fulfill(body=frame(), headers=headers)
         return
     if kind == "generate":
-        route.fulfill(body='{"type":"text-delta","text":"OK"}\n', headers=headers)
+        route.fulfill(body=json.dumps({"type":"text-delta","text":'{"meaning":"词义"}'})+"\n", headers=headers)
         return
-    answer = "OK"
-    if "常用中文" in req.post_data:
-        answer = '{"meaning":"词义","ipa":"IPA"}'
+    assert "常用中文" in req.post_data
+    answer = '{"meaning":"词义","ipa":"IPA"}'
     data = {"choices": [{"message": {"content": answer}}]}
     if kind == "messages":
-        data = {"content": [{"text": "OK"}]}
+        data = {"content": [{"text": answer}]}
     if kind == "responses":
-        data = {"output": [{"content": [{"text": "OK"}]}]}
+        data = {"output": [{"content": [{"text": answer}]}]}
     if kind.endswith(":generateContent"):
-        data = {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]}
+        data = {"candidates": [{"content": {"parts": [{"text": answer}]}}]}
     route.fulfill(json=data, headers=headers)
 
 
@@ -85,8 +84,6 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         page.route("https://mock.invalid/**", mock)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
-        click("learn:config")
-        configure("openai-chat")
         click("import")
         page.click("#localTab")
         fixture = root / "test.json"
@@ -104,49 +101,27 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         click("submit")
         click("finish")
         click("jump:0")
-        click("learn:chat")
-        page.click("#mistakes")
-        expect(page.locator("#advice")).to_have_text("OK")
-        click("close")
-        click("learn:chat")
-        expect(page.locator("#mistakes")).to_be_disabled()
-        click("close")
+        expect(page.locator('[data-action="learn:chat"]')).to_have_count(0)
         click("home")
-        click("learn:words")
-        page.click("#newWord")
-        page.fill("#vTerm", "time")
-        page.click("#translate")
-        expect(page.locator("#vMeaning")).to_have_value("词义")
-        page.click("#saveWord")
-        click("close")
-        for kind in [
-            "openai-chat",
-            "openai-responses",
-            "anthropic",
-            "google",
-            "kiro",
-            "command-code",
-        ]:
-            click("learn:chat")
-            if kind != "openai-chat":
-                page.click("#configure")
-                configure(kind)
-                click("learn:chat")
-            page.fill("#askText", "why?")
-            page.set_input_files("#attachments", Path("web/logo.png"))
-            page.click("#sendAsk")
-            expect(page.locator("#conversation")).to_contain_text("OK")
-            page.click("#clearAsk")
-            expect(page.locator("#conversation")).to_be_empty()
+        expect(page.locator('[data-action="learn:chat"]')).to_have_count(0)
+        for kind in ["openai-chat", "openai-responses", "anthropic", "google", "kiro", "command-code"]:
+            click("learn:words")
+            click("learn:config")
+            configure(kind)
+            click("learn:words")
+            page.click("#newWord")
+            page.fill("#vTerm", "time")
+            page.click("#translate")
+            expect(page.locator("#vMeaning")).to_have_value("词义")
             click("close")
         settings = page.request.get(url + "tutor-settings").text()
         assert (
             len(json.loads(settings)["list"]) == 6
             and "LOCAL_MOCK_SECRET" not in settings
         )
-        assert len(calls) == 8, calls
+        assert len(calls) == 6, calls
         print(
-            "Translation, wrong-answer cache and 6 mocked protocols OK"
+            "Vocabulary translation via 6 mocked protocols OK"
         )
         browser.close()
     finally:

@@ -14,12 +14,21 @@ import (
 	"unicode/utf8"
 )
 
+// PaperPart references unique questions in the order of one original source.
+type PaperPart struct {
+	Paper     string            `json:"paper"`
+	OCRSource string            `json:"ocrSource"`
+	IDs       []string          `json:"ids"`
+	Materials map[string]string `json:"materials,omitempty"`
+}
+
 type Bank struct {
-	ID        string     `json:"id"`
-	Title     string     `json:"title"`
-	Source    string     `json:"source"`
-	License   string     `json:"license"`
-	Questions []Question `json:"questions"`
+	PaperIndex []PaperPart `json:"paperIndex,omitempty"`
+	ID         string      `json:"id"`
+	Title      string      `json:"title"`
+	Source     string      `json:"source"`
+	License    string      `json:"license"`
+	Questions  []Question  `json:"questions"`
 }
 type Question struct {
 	Audio       Tracks         `json:"audio,omitempty"`
@@ -85,7 +94,60 @@ func (b Bank) validate() error {
 		}
 		seen[k] = true
 	}
-	return nil
+	_, err := b.paperQuestions()
+	return err
+}
+
+// Only paper-specific fields vary. Preserve the original positions used by
+// saved attempts, including non-primary sources selected in the browser.
+func (b Bank) paperQuestions() ([]Question, error) {
+	if b.PaperIndex == nil {
+		return b.Questions, nil
+	}
+	if b.ID != personal || len(b.PaperIndex) == 0 {
+		return nil, errors.New("无效的原卷目录")
+	}
+	byID := make(map[string]*Question, len(b.Questions))
+	for i := range b.Questions {
+		q := &b.Questions[i]
+		if byID[q.ID] != nil {
+			return nil, errors.New("原卷目录要求每个题号唯一")
+		}
+		byID[q.ID] = q
+	}
+	seen := map[[2]string]bool{}
+	primary := map[string]bool{}
+	var out []Question
+	for _, part := range b.PaperIndex {
+		if len(part.IDs) == 0 || strings.TrimSpace(part.Paper) == "" || strings.TrimSpace(part.OCRSource) == "" || utf8.RuneCountInString(part.OCRSource) > 512 || strings.Contains(part.OCRSource, "[img:") {
+			return nil, errors.New("原卷出处无效")
+		}
+		used := 0
+		for _, id := range part.IDs {
+			key := [2]string{part.Paper, id}
+			if byID[id] == nil || seen[key] || len(out) >= 100000 {
+				return nil, errors.New("原卷引用了未知、重复或过多的题号")
+			}
+			seen[key] = true
+			q := *byID[id]
+			if q.Paper == part.Paper && q.OCRSource == part.OCRSource {
+				primary[id] = true
+			}
+			q.Paper, q.OCRSource = part.Paper, part.OCRSource
+			if v, ok := part.Materials[id]; ok {
+				q.Material = v
+				used++
+			}
+			out = append(out, q)
+		}
+		if used != len(part.Materials) {
+			return nil, errors.New("原卷材料题号无效")
+		}
+	}
+	if len(primary) != len(byID) {
+		return nil, errors.New("原卷目录缺少题目出处")
+	}
+	return out, nil
 }
 
 type Assets map[string][]byte
