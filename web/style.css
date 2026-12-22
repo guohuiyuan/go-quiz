@@ -219,7 +219,7 @@ footer {
   font-weight: 400;
 }
 select,
-input,
+input:not([type="checkbox"], [type="radio"]),
 textarea {
   width: 100%;
 }
@@ -400,10 +400,12 @@ dialog .primary {
   gap: 10px;
 }
 .diagram-option {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   min-width: 0;
 }
 .diagram-option .choice {
+  grid-area: 1 / 1 / 2 / -1;
   flex-direction: column;
   align-items: flex-start;
   height: 100%;
@@ -420,13 +422,17 @@ dialog .primary {
   object-fit: contain;
 }
 .diagram-option .flat {
-  position: absolute;
-  top: 9px;
-  right: 6px;
+  grid-row: 1;
+  grid-column: 3;
+  align-self: start;
+  margin: 9px 6px 0 0;
+  padding-inline: 7px;
   font-size: 13px;
+  white-space: nowrap;
 }
 .diagram-option .zoom-option:has(+ button) {
-  right: 48px;
+  grid-column: 2;
+  margin-right: 0;
 }
 @media (max-width: 359px) {
   .diagram-grid { grid-template-columns: 1fr; }
@@ -1213,10 +1219,6 @@ nav .on {
   margin-top: 15px;
   gap: 10px;
 }
-.pdf-controls input {
-  width: auto;
-  accent-color: var(--accent);
-}
 .pdf-controls [hidden],
 #pdfStatus:empty {
   display: none;
@@ -1402,7 +1404,7 @@ select {
     width: min(560px, 95vw);
     max-height: 95dvh;
   }
-  dialog:has(#count) :is(input, select, button) {
+  dialog:has(#count) :is(input:not([type="checkbox"], [type="radio"]), select, button) {
     padding-block: 6px;
   }
   dialog:has(#count) > .split {
@@ -1411,7 +1413,7 @@ select {
   dialog:has(#count) .stack {
     gap: 7px;
   }
-  dialog:has(#count) label {
+  dialog:has(#count) label:not(:has(> input[type="checkbox"])) {
     gap: 2px;
   }
   dialog:has(#count) .pdf-controls {
@@ -1497,14 +1499,24 @@ select {
 label.toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
   font-weight: 500;
   color: var(--fg);
 }
-label.toggle input {
+input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
   width: 18px;
   height: 18px;
-  flex: none;
+  margin: 0;
+  padding: 0;
+}
+label:has(> input:is([type="checkbox"], [type="radio"])) {
+  min-width: 0;
+  cursor: pointer;
+}
+label.row:has(> input[type="checkbox"]), label.toggle {
+  min-height: 32px;
+  gap: 8px;
+  overflow-wrap: anywhere;
 }
 .setting-grid label:last-child {
   grid-column: 1/-1;
@@ -1695,6 +1707,17 @@ dialog .split > .primary {
 #preferences .split {
   flex-wrap: wrap;
 }
+@media (max-width: 430px) {
+  #preferences .fields:has(#deadline) { grid-template-columns: minmax(0,1fr); }
+}
+.platform-bank {
+  grid-template-columns: 18px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.platform-bank span { text-wrap: balance; }
+.platform-bank small { white-space: nowrap; }
 @media (max-width: 370px) {
   dialog .split > .primary {
     flex: 1;
@@ -1880,9 +1903,9 @@ dialog:has(#bankCards) {
 .tag-picker summary { cursor: pointer; font-weight: 650; }
 .tag-picker[open] summary { margin-bottom: 12px; }
 #tagChoices { overflow-y: auto; max-height: min(31vh, 260px); overscroll-behavior: contain; }
-#tagChoices label { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; padding: 8px 3px; cursor: pointer; }
-#tagChoices input { width: 18px; height: 18px; margin: 0; }
+#tagChoices label { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 8px 3px; cursor: pointer; }
 #tagChoices span, #tagSelection { overflow-wrap: anywhere; }
+#tagChoices label > small { white-space:nowrap; }
 #tagChoices label:has(:checked) { font-weight: 700; }
 .written { width: 100%; font: inherit; }
 
@@ -1900,15 +1923,22 @@ dialog:has(#bankCards) {
 .library .searchbar { scroll-margin-top:94px; }
 .creator-setting { padding-top:12px; border-top:1px solid var(--line); }
 .creator-setting small { display:block; padding:4px 0 0 26px; }
-.source-filter { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; }
-.source-filter strong { font-size:14px; }
-#sourceChoices { display:flex; gap:7px; flex-wrap:wrap; overflow:hidden; max-height:36px; }
+.source-filter { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:10px; }
+.source-filter strong { font-size:14px; line-height:35px; }
+#sourceChoices { display:flex; gap:7px; flex-wrap:wrap; max-height:119px; overflow:auto; }
+.source-suggestions { display:flex; flex:1 1 9rem; flex-wrap:wrap; height:35px; min-width:0; gap:7px; overflow:hidden; }
+#sourceCount { white-space:nowrap; }
+#sourceCount + .row .primary { margin:0; width:auto; }
 #sourceGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:8px; max-height:55dvh; overflow:auto; }
 .source-chip { font-size:14px; padding:6px 12px; border-radius:20px; font-weight:500; }
-#sourceChoices .source-chip { display:block; flex:none; height:35px; max-width:calc(100% - 60px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#sourceGrid .source-chip { border-radius:10px; overflow-wrap:anywhere; line-height:1.5; }
-.source-chip[aria-pressed=true] { color:var(--card); background:var(--accent); border-color:var(--accent); }
-#allSources { color:var(--accent); font-size:14px; padding:5px 1px; }
+#sourceChoices .source-chip { flex:none; gap:7px; height:35px; max-width:min(100%, 22rem); }
+#sourceChoices .source-chip > span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.source-remove { flex:none; font-size:18px; line-height:1; }
+.source-chip[aria-pressed=false] .source-remove { display:none; }
+#sourceGrid .source-chip[aria-pressed=false] .source-remove { display:block; visibility:hidden; }
+#sourceGrid .source-chip { justify-content:space-between; text-align:left; border-radius:10px; overflow-wrap:anywhere; line-height:1.5; }
+.source-chip[aria-pressed=true],.source-chip[aria-pressed=true]:hover:enabled { color:var(--card); background:var(--accent); border-color:var(--accent); }
+#allSources { min-height:35px; color:var(--accent); font-size:14px; padding:5px 1px; }
 #listSummary[hidden], .preview-tags:empty { display:none; }
 .origin-name { display:block; overflow-wrap:anywhere; line-height:1.5; }
 .question-info .origin-name { font-size:13px; }
@@ -1960,6 +1990,7 @@ dialog:has(#bankCards) {
 .preview-status { margin-left:auto; color:var(--ochre); }
 @media (max-width:600px) {
   .source-filter { gap:6px; }
+  #sourceCount + .row button { padding-inline:8px; }
   .source-filter strong,#allSources,.source-chip { font-size:13px; }
   .preview-tags { gap:5px; }
   .preview-tags .origin-chip { max-width:49%; }
@@ -1977,7 +2008,7 @@ dialog:has(#bankCards) {
 .question-stats { gap:10px; font-variant-numeric:tabular-nums; }
 .question-stats .marked { color:var(--ochre); }
 .empty-list { padding:24px 0; text-align:center; }
-.list-context { background:var(--tint); color:var(--accent); padding:6px 10px; border-radius:8px; }
+.list-context { overflow-wrap:anywhere; background:var(--tint); color:var(--accent); padding:6px 10px; border-radius:8px; }
 @media (max-width:720px) {
   .library .library-heading { flex-wrap:wrap; gap:10px; margin-bottom:0; }
   .library .list-actions { width:100%; }
@@ -2056,7 +2087,7 @@ dialog:has(#bankCards) {
   cursor:pointer;
 }
 #listTagChoices label:is(:hover,:focus-within) { border-color:var(--accent); }
-#listTagChoices input { width:17px; height:17px; margin:0; accent-color:var(--action); }
+#listTagChoices label > span { overflow-wrap:anywhere; }
 #listTagChoices small { font-size:13px; font-variant-numeric:tabular-nums; }
 #listTagChoices label > small { white-space:nowrap; }
 #listTagChoices label:has(:checked),.list-tag[aria-pressed="true"] {
@@ -2171,6 +2202,7 @@ dialog:has(#bankCards) {
   border-radius:16px;
 }
 #listening .row {gap:8px}
+#listening label.row {flex:none; white-space:nowrap}
 #listening select {padding:5px 8px; min-height:32px}
 #listening audio, dialog audio {display:block; width:100%; margin-top:8px; height:42px}
 #listening small { color:var(--bad) }

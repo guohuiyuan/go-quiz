@@ -105,7 +105,7 @@ let bank,
   timer,
   pending = Promise.resolve(),
   query = "",
-  sourceFilter = "",
+  sourceFilter = new Set(),
   platformPackaging = false,
   tagMode = "any",
   libraryOrder = "orig",
@@ -249,7 +249,7 @@ function render(v) {
     tagMode = "any";
     libraryOrder = "orig";
     query = "";
-    sourceFilter = "";
+    sourceFilter = new Set();
     page = 0;
     window.scrollTo(0, 0);
   }
@@ -499,7 +499,10 @@ function setup(
     for (const {paper} of pool)
       if (paper) paperCounts.set(paper, (paperCounts.get(paper) || 0) + 1);
   }
-  const context = fromList ? [nav[view] || "笔记本", sourceFilter, chosenTagLabel(), query.trim()].filter(Boolean).map(esc).join(" · ") : "";
+  const sourceNames = sourceFilter.size > 2
+    ? `已选 ${sourceFilter.size} 份出处`
+    : [...sourceFilter].map(sourceLabel).join(" 或 ");
+  const context = fromList ? [nav[view] || "笔记本", sourceNames, chosenTagLabel(), query.trim()].filter(Boolean).map(esc).join(" · ") : "";
   let draft;
   function preview() {
     if (!$("#count").reportValidity() || !+$("#count").value) return;
@@ -849,6 +852,13 @@ function chosenTagLabel() {
 function sourceLabel(name) {
   const paper = name.match(/^考研英语[（(]([一二])[）)] · papers\/(\d{4})\.json$/);
   if (paper) return `英语${paper[1]} · ${paper[2]}`;
+  // Distinguish papers on narrow screens before the long, repeated exam title.
+  const exam = name.match(/^\d{2}-([^/]+)\/(\d{4})年(.+)\.md$/);
+  if (exam) {
+    const title = exam[3].replace(/网友回忆版/g, "").replace(/（([^）]*)）/g, " $1")
+      .replace(/(?:公务员录用考试|公务员考试)《行测》试?题/, "").trim();
+    return `${exam[2]} ${title} · ${exam[1]}`;
+  }
   return name.replace(/\.(pdf|png|jpe?g|md)$/i, "").replace(/^QQ截图(\d{8})(\d{2})(\d{2})(\d{2})$/,
     "截图 $1 · $2:$3:$4").replace(/ · 题目$/, "");
 }
@@ -858,52 +868,83 @@ function bindSources(sources) {
   const entries = sources.map((name, i) => ({ name, i, label:sourceLabel(name) }));
   const years = entries.every(e => /^英语[一二] · \d{4}$/.test(e.label));
   if (years) entries.sort((a,b) => b.label.localeCompare(a.label));
-  function chip({name, i, label}, compact=false) {
-    return `<button type="button" class="source-chip" data-source="${i}" aria-pressed="${sourceFilter === name}" title="${esc(name)}" aria-label="${esc(name)}">${esc(compact && years ? label.slice(-4) : label)}</button>`;
+  function chip({name, i, label}, compact = false) {
+    const text = compact && years ? label.slice(-4) : label;
+    return `<button type="button" class="source-chip" data-source="${i}" aria-pressed="${sourceFilter.has(name)}" title="${esc(name)}" aria-label="${esc(name)}">
+      <span>${esc(text)}</span><span class="source-remove" aria-hidden="true">×</span></button>`;
   }
   function refresh() {
-    const selected = sources.indexOf(sourceFilter);
-    const ordered = selected < 0 ? entries : [entries.find(e => e.i === selected), ...entries.filter(e => e.i !== selected)];
-    strip.innerHTML = `<button class="source-chip" data-source="-1" aria-pressed="${!sourceFilter}">全部</button>`
-      + ordered.slice(0, 16).map(e => chip(e,true)).join("");
-    strip.scrollLeft = 0;
+    const selected = [], available = [];
+    for (const entry of entries) {
+      if (sourceFilter.has(entry.name)) selected.push(chip(entry, true));
+      else if (available.length < 16) available.push(chip(entry, true));
+    }
+    strip.innerHTML = selected.join("") + (available.length
+      ? `<div class="source-suggestions">${available.join("")}</div>` : "");
   }
-  function choose(e) {
-    const b = e.target.closest("[data-source]");
-    if (!b) return;
-    const name = sources[Number(b.dataset.source)] || "";
-    if (modal.open) modal.close();
-    setSource(name);
-  }
-  strip.onclick = choose;
+  strip.onclick = (e) => {
+    const button = e.target.closest("[data-source]");
+    if (!button) return;
+    const index = button.dataset.source;
+    toggleSource(sources[index]);
+    if (!e.detail) strip.querySelector(`[data-source="${index}"]`)?.focus();
+  };
   strip.refresh = refresh;
   refresh();
   $("#allSources").onclick = () => {
     popup("资料出处", `<div class="stack"><input type="search" id="sourceSearch" aria-label="搜索出处" placeholder="搜索文件名、年份…">
-      <div id="sourceGrid" role="group" aria-label="全部资料出处"></div></div>`);
-    const input = $("#sourceSearch"), grid = $("#sourceGrid");
-    const draw = () => {
+      <div id="sourceGrid" role="group" aria-label="资料出处多选"></div>
+      <div class="split"><small role="status" id="sourceCount"></small><div class="row">
+        <button id="resetSources" class="compact flat">清除出处</button>
+        <button data-action="close" class="primary compact">完成</button></div></div></div>`);
+    const input = $("#sourceSearch"), grid = $("#sourceGrid"), clear = $("#resetSources");
+    function count() {
+      $("#sourceCount").textContent = sourceFilter.size ? `已选 ${sourceFilter.size} 份` : "可多选";
+      clear.disabled = !sourceFilter.size;
+    }
+    function draw() {
       const words = normalizeSearch(input.value).split(/\s+/);
       const matches = entries.filter(e => words.every(w => normalizeSearch(e.name + " " + e.label).includes(w)));
       grid.innerHTML = matches.map(e => chip(e)).join("") || "<small>没有匹配的资料</small>";
-    };
+      grid.scrollTop = 0;
+    }
     input.oninput = draw;
-    grid.onclick = choose;
+    grid.onclick = (e) => {
+      const button = e.target.closest("[data-source]");
+      if (!button) return;
+      const name = sources[button.dataset.source];
+      toggleSource(name);
+      button.setAttribute("aria-pressed", sourceFilter.has(name));
+      count();
+    };
+    clear.onclick = () => {
+      updateSources(new Set());
+      draw();
+      count();
+    };
     draw();
+    count();
     input.focus();
   };
 }
-function setSource(name) {
-  sourceFilter = sourceFilter === name ? "" : name;
+function toggleSource(name) {
+  // A new set also invalidates the knowledge-tag catalog for the previous scope.
+  const next = new Set(sourceFilter);
+  if (next.has(name)) next.delete(name);
+  else next.add(name);
+  updateSources(next);
+}
+function updateSources(next) {
+  sourceFilter = next;
   page = 0;
   $("#sourceChoices").refresh();
   results();
 }
 function library() {
   const list = subset(view), manage = view === "banks" && !solo;
-  const sources = [...new Set(items().filter(q => view === "banks" || inScope(q, view))
-    .map(q => q.ocrSource).filter(Boolean))];
-  if (!sources.includes(sourceFilter)) sourceFilter = "";
+  const sources = new Set(items().filter(q => view === "banks" || inScope(q, view))
+    .map(q => q.ocrSource).filter(Boolean));
+  sourceFilter = new Set([...sourceFilter].filter(name => sources.has(name)));
   main.innerHTML = `<section class="stack box library">
     <div class="split library-heading"><div><h2>${nav[view] || "笔记本"}<small>共 ${list.length} 题</small></h2>
       <small>${esc(bank.title)}</small></div>
@@ -914,14 +955,14 @@ function library() {
     ${personal() ? btn("about", "ERRRC/xingcezhenti · 仅限个人学习 · 查看使用条款", "compact") : ""}
     <div class="searchbar"><input type="search" id="query" value="${esc(query)}" aria-label="搜索资料出处、题干、标签、题型、题号、试卷或难度" placeholder="搜索题目或出处">
     ${select("sort", "", [["orig","原始顺序"],["asc","难度升序"],["desc","难度降序"]], libraryOrder)}</div>
-    ${sources.length ? `<div class="source-filter"><strong>出处</strong>
+    ${sources.size ? `<div class="source-filter"><strong>出处</strong>
       <div id="sourceChoices" role="group" aria-label="按资料出处筛选"></div>
-      <button id="allSources" class="compact flat" aria-label="查看全部 ${sources.length} 份资料出处">共 ${sources.length} 份 ›</button></div>` : ""}
+      <button id="allSources" class="compact flat" aria-label="选择资料出处，共 ${sources.size} 份，可多选">共 ${sources.size} 份 ›</button></div>` : ""}
     ${listTagPicker()}
     <div id="listSummary" class="split wrap"></div>
     <div id="results" class="list"></div></section>`;
   $("#sort").setAttribute("aria-label", "题目排序");
-  bindSources(sources);
+  bindSources([...sources]);
   bindListTags();
   results();
 }
@@ -954,7 +995,7 @@ function questionInfo(q, detail = false) {
   if (!detail) {
     const doc = q.ocrSource;
     const origin = doc ? `<button class="origin-chip" data-action="filterSource:${index}"
-        title="${esc(doc)}" aria-label="筛选出处 ${esc(doc)}" aria-pressed="${sourceFilter === doc}">
+        title="${esc(doc)}" aria-label="筛选出处 ${esc(doc)}" aria-pressed="${sourceFilter.has(doc)}">
         ${icon("book")}<span>${esc(sourceLabel(doc))}</span></button>` : "";
     const extra = tags.length > 2 ? `<span class="more-labels">+${tags.length - 2}</span>` : "";
     const mobileExtra = doc && tags.length > 1 ? `<span class="mobile-labels">+${tags.length - 1}</span>` : "";
@@ -999,7 +1040,7 @@ function listSearch() {
   // Filter paper variants first so a matching later edition is not lost.
   return items().filter(q => {
     if (view !== "banks" && !inScope(q, view)) return false;
-    if (sourceFilter && q.ocrSource !== sourceFilter) return false;
+    if (sourceFilter.size && !sourceFilter.has(q.ocrSource)) return false;
     if (!terms.length) return true;
     const p = progress(q);
     const text = searchable(q) + " " + level(q) + "分 " + normalizeSearch(p.note || "")
@@ -1019,7 +1060,7 @@ function results() {
   if (libraryOrder !== "orig")
     qs.sort((a, b) => (level(a) - level(b)) * (libraryOrder === "asc" ? 1 : -1));
   page = Math.min(page, Math.max(0, Math.ceil(qs.length / 20) - 1));
-  const filtered = activeTags.size || sourceFilter || query.trim();
+  const filtered = activeTags.size || sourceFilter.size || query.trim();
   for (const b of main.querySelectorAll(".list-actions button")) b.disabled = !qs.length;
   $("#listSummary").hidden = !filtered;
   $("#listSummary").innerHTML = `<div class="row wrap">
@@ -1106,7 +1147,7 @@ async function act(action) {
   if (a === "range") return setup("random", "", "all", ranges[x]);
   if (a === "setup") return setup(x);
   if (a === "filterSource") {
-    setSource(items()[Number(x)].ocrSource);
+    toggleSource(items()[Number(x)].ocrSource);
     $(".searchbar").scrollIntoView({block:"nearest"});
     return;
   }
@@ -1122,7 +1163,7 @@ async function act(action) {
     } else {
       activeTags.clear();
       query = $("#query").value = "";
-      sourceFilter = "";
+      sourceFilter = new Set();
       $("#sourceChoices")?.refresh();
       $("#listTagQuery").value = "";
       $("#listTagQuery").dispatchEvent(new Event("input"));

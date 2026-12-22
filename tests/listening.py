@@ -10,6 +10,7 @@ import sys
 import tempfile
 import zipfile
 
+from fixture import check_checkbox_layout
 from playwright.sync_api import sync_playwright, expect
 
 binary = Path(sys.argv[1]).resolve()
@@ -63,6 +64,7 @@ def play():
 
 def test_run():
     click("learn:listen")
+    check_checkbox_layout(page, "#unitShuffle")
     page.click("#startUnits")
     expect(page.locator("main")).not_to_contain_text("听力原文")
     click("learn:pause")
@@ -70,6 +72,7 @@ def test_run():
     page.wait_for_timeout(1050)
     assert before == page.inner_text("#time")
     click("learn:pause")
+    check_checkbox_layout(page, "#repeat")
     player = play()
     page.click("#forward")
     page.select_option("#speed", "1.25")
@@ -96,6 +99,7 @@ def test_run():
     click("home")
     click("learn:words")
     expect(page.locator("#wordList")).to_contain_text("library")
+    check_checkbox_layout(page, "#frequent")
     page.click("#reviewWords")
     page.locator("dialog summary").click()
     page.click("#known")

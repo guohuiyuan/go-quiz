@@ -269,7 +269,7 @@ function packageDialog() {
   const targets = {bilibili:"B 站 Toy",douyin:"抖音小站",xiaohongshu:"小红书小工具"};
   popup("按平台打包", `<div class="stack">
     ${Object.entries(targets).map(([platform,name]) => `<div><strong>${name}</strong>
-    ${banks.map(b=>`<label class="row"><input type="checkbox" data-platform="${platform}" value="${esc(b.id)}" ${b.id===bank.id?"checked":""}>${esc(b.title)} · ${b.n} 题</label>`).join("")}</div>`).join("")}
+    ${banks.map(b=>`<label class="platform-bank"><input type="checkbox" data-platform="${platform}" value="${esc(b.id)}" ${b.id===bank.id?"checked":""}><span>${esc(b.title)}</span><small>${b.n} 题</small></label>`).join("")}</div>`).join("")}
     <small>抖音源码需用官方 CLI 打包。小红书按整卷自动分册。仅生成本地文件，发布前请确认平台授权并保留题源和原许可。</small>
     <div class="row wrap"><button id="savePlan">保存清单</button><button class="primary" id="makePackages">下载合集</button></div><small id="packStatus" role="status"></small></div>`);
   function plan() {

@@ -2,7 +2,7 @@
 
 import os
 import re
-from fixture import seed_test
+from fixture import check_checkbox_layout, seed_test
 import subprocess
 import sys
 import tempfile
@@ -268,6 +268,7 @@ def leaderboard():
     page.click("#submitCount")
     expect(page.locator("#toyBoard")).to_contain_text("已提交")
     assert page.evaluate("sent") == [{"board": 1, "score": 2}]
+    check_checkbox_layout(page, "#autoRank")
     page.check("#autoRank")
     click("close")
     begin("batch", 3)

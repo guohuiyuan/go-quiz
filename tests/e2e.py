@@ -1,7 +1,7 @@
 """Run with a fresh SQLite database and Chromium (or set CHANNEL=msedge)."""
 
 import os
-from fixture import seed_test
+from fixture import check_checkbox_layout, seed_test
 from pathlib import Path
 import subprocess
 import sys
@@ -94,6 +94,7 @@ def test_pdf(url):
     assert page.locator("#part option").evaluate_all("opts=>opts.map(o=>o.value)") == [
         "combined", "both", "answers"
     ]
+    check_checkbox_layout(page, "#explain")
     expect(page.locator("#explain")).to_be_visible()
     with page.expect_request("**/pdf/fixture") as sent, page.expect_download() as dl:
         page.click("#pdf")
@@ -210,12 +211,22 @@ def test_server(url):
     expect(page.locator("#section")).to_have_value("集合论与图论 · 第 2 讲 二元关系")
     click("close")
     click("banks")
+    selected = page.locator("#sourceChoices [aria-pressed=true]")
+    expect(page.locator("#sourceChoices button")).to_have_count(2)
+    expect(selected).to_have_count(0)
+    expect(page.get_by_role("button", name="全部", exact=True)).to_have_count(0)
     page.fill("#query", "离散数学第1册.pdf 模拟题")
     expect(page.locator("#results .question-info")).to_have_count(2)
     page.click("#allSources")
     page.fill("#sourceSearch", "综合题")
     expect(page.locator("#sourceGrid button")).to_have_count(1)
     page.click("#sourceGrid button")
+    expect(page.locator("#sourceCount")).to_have_text("已选 1 份")
+    page.fill("#sourceSearch", "离散数学")
+    page.click("#sourceGrid button")
+    expect(page.locator("#sourceCount")).to_have_text("已选 2 份")
+    page.click("#sourceGrid .source-remove")
+    page.get_by_role("button", name="完成", exact=True).click()
     expect(page.locator("#results .question-info")).to_have_count(0)
     page.fill("#query", "")
     expect(page.locator("#results .question-info")).to_have_count(2)
@@ -224,7 +235,30 @@ def test_server(url):
     expect(page.locator("#results .question-info")).to_have_count(4)
     page.locator("#sourceChoices button[title='离散数学 第1册.pdf']").click()
     expect(page.locator("#results .question-info")).to_have_count(2)
+    page.locator("#sourceChoices button[title='综合题.png']").click()
+    expect(selected).to_have_count(2)
+    expect(page.locator("#listSummary")).to_contain_text("匹配 4 题")
+    click("practice")
+    expect(page.locator("#matched")).to_contain_text("匹配 4 题")
+    click("close")
+    selected.filter(has_text="综合题").locator(".source-remove").click()
+    expect(page.locator("#listSummary")).to_contain_text("匹配 2 题")
+    click("listExam")
+    expect(page.locator("#matched")).to_contain_text("匹配 2 题")
+    click("close")
+    selected.locator(".source-remove").click()
+    expect(page.locator("#listSummary")).to_be_hidden()
+    expect(page.locator("#results .question-info")).to_have_count(4)
+    page.click("#allSources")
+    page.click("#sourceGrid button")
+    page.click("#resetSources")
+    expect(page.locator("#sourceCount")).to_have_text("可多选")
+    expect(page.locator("#resetSources")).to_be_disabled()
+    click("close")
+    expect(selected).to_have_count(0)
+    page.locator("#sourceChoices button").first.click()
     click("clearSearch")
+    expect(selected).to_have_count(0)
     expect(page.locator("#results .question-info")).to_have_count(4)
     page.select_option("#switch", "fixture")
     expect(page.locator(".hero")).to_contain_text("临时测试")
@@ -251,6 +285,13 @@ def test_server(url):
     click("start:book")
     click("pick:C")
     click("pick:B")
+    for width in (320, 390, 768, 1180):
+        page.set_viewport_size({"width": width, "height": 800})
+        expect(page.locator(".choice.selected")).to_have_count(2)
+        assert page.locator(".choice").evaluate_all(
+            "buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+1 && b.getBoundingClientRect().right<=innerWidth)"
+        )
+    page.set_viewport_size(viewport)
     click("check")
     expect(page.locator(".note")).to_contain_text("回答正确")
     click("rate")
@@ -265,6 +306,7 @@ def test_server(url):
     click("close")
     click("home")
     click("prefs")
+    check_checkbox_layout(page, "#preferences input[type=checkbox]")
     expect(page.locator("#platformPackaging")).not_to_be_checked()
     page.check("#platformPackaging")
     page.click('#preferences button[type="submit"]')
@@ -272,6 +314,7 @@ def test_server(url):
     page.reload()
     click("banks")
     click("package")
+    check_checkbox_layout(page, "dialog [data-platform]")
     page.uncheck('[data-platform="douyin"]:checked')
     page.check('[data-platform="xiaohongshu"][value="fixture"]')
     with page.expect_download() as package:
@@ -303,7 +346,8 @@ def test_server(url):
             "72 套卷 · 卷内 8418 题 · 去重 3370 题"
         )
         click("countMode:paper")
-        expect(page.locator(".chapter").first).to_contain_text("1011")
+        first_section_count = page.evaluate("items().filter(q=>q.section===sections()[0]).length")
+        expect(page.locator(".chapter").first).to_contain_text(f"0 / {first_section_count}")
         click("setup:exam")
         expect(page.locator("#matched")).to_contain_text("匹配 8418 题")
         page.locator("#paper").select_option(index=1)
@@ -327,6 +371,21 @@ def test_server(url):
         expect(page.locator("#results")).to_contain_text("共 8418 题")
         click("countMode:unique")
         expect(page.locator("#results")).to_contain_text("共 3370 题")
+        if page.locator("#sourceChoices").count():
+            page.click("#allSources")
+            page.fill("#sourceSearch", "上海 2025 政治理论")
+            papers = page.locator("#sourceGrid button")
+            expect(papers).to_have_count(2)
+            assert len(set(papers.all_text_contents())) == 2
+            papers.first.click()
+            papers.last.click()
+            page.get_by_role("button", name="完成", exact=True).click()
+            assert page.evaluate("""() => {
+                const pool = listMatches()
+                return new Set(pool.map(q=>q.ocrSource)).size === 2 &&
+                  document.querySelector("#listSummary").textContent.includes("匹配 " + unique(pool).length + " 题")
+            }""")
+            click("clearSearch")
         page.fill("#query", "类比推理")
         expect(page.locator("#results .question-info")).to_have_count(20)
         click("more")
@@ -353,7 +412,8 @@ def test_server(url):
         expect(page.locator("#matched")).to_contain_text("匹配 " + n)
         click("close")
         click("setup:study")
-        page.select_option("#section", "资料分析")
+        section = page.evaluate("sections().find(s => s.startsWith('资料分析'))")
+        page.select_option("#section", section)
         click("start:study")
         expect(page.locator("details").filter(has_text="阅读材料")).to_contain_text("阅读材料")
         page.locator("main img").first.scroll_into_view_if_needed()

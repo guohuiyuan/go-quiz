@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 
+from fixture import check_checkbox_layout
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -22,6 +23,7 @@ def check_lists(page, pdf):
     numeric = page.locator('#listTagChoices input[value="numeric"]')
     picker.click()
     expect(page.locator("#listTagChoices input")).to_have_count(3)
+    check_checkbox_layout(page, "#listTagChoices input")
     expect(axis.locator("..")).to_contain_text("3 题")
     page.fill("#listTagQuery", "AXIS")
     expect(page.locator("#listTagChoices input")).to_have_count(1)
@@ -125,6 +127,7 @@ def check(page, pdf):
 
     click("setup:exam")
     page.locator("#tagSummary").click()
+    check_checkbox_layout(page, "#tagChoices input")
     page.fill("#tagQuery", "numeric")
     page.check('#tagChoices input[value="numeric"]')
     page.fill("#tagQuery", "数轴")
