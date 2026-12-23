@@ -239,7 +239,18 @@ def test_server(url):
     click("shelf")
     cards = page.locator(".shelf-card")
     expect(cards).to_have_count(3)
-    brief = page.locator('[data-action="chooseBank:third"] .shelf-subjects')
+    expect(page.locator("dialog")).not_to_be_visible()
+    expect(page.locator("#shelfTotal")).to_contain_text("3 本题库")
+    third = cards.filter(has=page.locator('[data-action="chooseBank:third"]'))
+    brief = third.locator(".shelf-subjects")
+    expect(third.locator(".shelf-keys b")).to_have_text(["4", "0", "0"])
+    expect(page.locator('.shelf-card[aria-current="true"] .shelf-keys b')).to_have_text(
+        ["10", "1", "1"]
+    )
+    third.locator("summary").click()
+    expect(third.locator(".shelf-info")).to_contain_text("动态规划")
+    expect(third.locator(".shelf-info")).to_contain_text("题库许可")
+    third.locator("summary").click()
     assert brief.inner_text().count("集合论与图论") == 1
     assert "动态规划" not in brief.inner_text()
     titles = page.locator(".shelf-name").all_text_contents()
@@ -252,10 +263,12 @@ def test_server(url):
         )
         assert all(fits for _, _, fits in positions)
         assert brief.evaluate(
-            "el => el.offsetHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1"
+            "el => el.offsetHeight <= 3 * parseFloat(getComputedStyle(el).lineHeight) + 1"
         )
-        assert len({x for y, x, _ in positions}) == (3 if width >= 760 else 1)
-        assert len({y for y, x, _ in positions}) == (1 if width >= 760 else 3)
+        columns = 3 if width >= 1081 else 2 if width > 680 else 1
+        assert len({x for y, x, _ in positions}) == columns
+        assert len({y for y, x, _ in positions}) == (3 + columns - 1) // columns
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size(viewport)
     page.fill("#findBank", "第1册.pdf")
     expect(cards).to_have_count(1)
@@ -333,6 +346,8 @@ def test_server(url):
     click("shelf")
     page.fill("#findBank", "空结果")
     expect(page.locator("#bankCards")).to_contain_text("没有匹配")
+    page.locator(".shelf-empty button").click()
+    expect(cards).to_have_count(3)
     page.fill("#findBank", "代数 多选")
     expect(page.locator(".shelf-card")).to_have_count(1)
     click("chooseBank:other")
@@ -341,7 +356,11 @@ def test_server(url):
     expect(cards).to_have_count(3)
     expect(page.locator('.shelf-card[aria-current="true"]')).to_contain_text("多选测试")
     assert page.locator(".shelf-name").all_text_contents() == titles
+    click("import")
+    expect(page.locator("#onlineTab")).to_be_visible()
     click("close")
+    expect(cards).to_have_count(3)
+    click("home")
     page.select_option("#switch", "fixture")
     expect(page.locator(".hero")).to_contain_text("临时测试")
     page.select_option("#switch", "other")

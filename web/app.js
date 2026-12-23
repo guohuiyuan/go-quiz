@@ -19,6 +19,7 @@ const icons = {
   exam: "M5 4h14v17H5zM9 2h6v4H9zM9 11h6m-6 5h3",
   study:
     "M12 4a9 9 0 1 1-9 9 9 9 0 0 1 9-9m0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8m0 4 9-10",
+  search: "M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
   plus: "M12 4v16M4 12h16",
   settings: "M3 7h6m4 0h8M3 17h10m4 0h4M9 4h4v6H9zm4 10h4v6h-4z",
 };
@@ -244,8 +245,15 @@ async function load(id) {
 function head() {
   document.body.classList.toggle("landing", view === "home");
   updateBar();
+  const brand = '<button class="brand" data-action="home"><img class="brand-logo" src="logo.png" alt="">知晴</button>';
+  if (view === "shelf") {
+    $("header").innerHTML = `<div>${brand}<div class="tools">
+      ${btn("home", "返回首页", "flat compact")}${btn("import", "导入题库", "primary compact", "plus")}
+    </div></div>`;
+    return;
+  }
   $("header").innerHTML =
-    `<div><button class="brand" data-action="home"><img class="brand-logo" src="logo.png" alt="">知晴</button><nav>${Object.entries(
+    `<div>${brand}<nav>${Object.entries(
       nav,
     )
       .map(([k, n]) => btn(k, n, view === k ? "on" : "", k))
@@ -270,6 +278,7 @@ function render(v) {
   readingSizes?.disconnect();
   if (view !== "run") listening.clear();
   head();
+  if (view === "shelf" && !solo) return openShelf();
   if (view === "home") home();
   else if (view === "run") question();
   else if (view === "report") report();
@@ -1108,10 +1117,10 @@ async function act(action) {
   if (a === "close") return modal.close();
   if (a === "settings") return appSettings();
   if (a === "account" && localStudy()) return localAccount();
-  if (a === "shelf" && !solo) return openShelf();
+  if (a === "shelf" && !solo) return render("shelf");
   if (a === "chooseBank" && !solo) {
-    modal.close();
     if (x !== bank.id) await load(x);
+    else render("home");
     return;
   }
   if (a === "excel" && !solo) return openExcel();

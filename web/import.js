@@ -482,104 +482,134 @@ function packageDialog() {
   };
 }
 
-// The cover stays with its bank across searches and changes of selection.
-function shelfCover(id) {
-  let hash = 0;
-  for (const ch of id) hash = (5 * hash + ch.codePointAt(0)) >>> 0;
-  const scenes = [
-    // Mountain railway
-    `<path fill="#f6e5bd" d="M0 0h300v110H0z"/>
-    <circle cx="208" cy="40" r="23" fill="#eea55d"/>
-    <path fill="#93ae8e" d="M0 22 45 50 88 37 144 68 170 55 201 64 262 29 300 44V110H0Z"/>
-    <path fill="#4f826b" d="M0 44Q81 42 166 81L300 50V110H0Z"/>
-    <path fill="#d3c978" d="M0 68Q68 59 175 84T300 67V110H0Z"/>
-    <path stroke="#365949" stroke-width="4" d="M0 84H300"/>
-    <path fill="#fffae4" d="M56 62h160q12 0 17 18H56z"/>
-    <path fill="#b84d30" d="M56 75h175l2 5H56zM56 61h160l7 3H56z"/>
-    <path stroke="#416058" stroke-width="6" stroke-dasharray="10 4" d="M61 70H226"/>
-    <path stroke="#716d58" stroke-width="2" d="M111 62v18m55-18v18M42 29v54m-9-49h21m198 4v45m-10-40h21"/>
-    <path fill="none" stroke="#526857" d="M0 26Q26 34 42 34Q150 63 252 43L300 37"/>
-    <path fill="#24503e" d="M0 73Q40 86 67 101T180 98L300 79V110H0ZM269 94l13-45 14 45zM8 95l10-42 11 42z"/>`,
-    // Sunset, tiled roofs and a watchtower
-    `<path fill="#f6d3b1" d="M0 0h300v110H0z"/>
-    <circle fill="#df7853" cx="116" cy="49" r="29"/>
-    <path fill="#dda17d" d="M0 53 35 48 84 69 156 49 188 59 247 36 300 57V110H0z"/>
-    <path fill="#b56848" d="M0 65 44 64 115 88 180 69 240 75 300 57V110H0z"/>
-    <path fill="#fff0cd" d="M0 91H300V110H0zM193 46h29v45h-29z"/>
-    <path stroke="#92452c" stroke-width="6" stroke-dasharray="4 5" d="M194 51h28m-28 16h28m-28 16h28"/>
-    <path fill="#533f32" d="M207 11l2 14q9 12 24 14l-9 6h-33l-10-6q15-2 24-14zM191 53h33l13 3-12 6h-35l-12-6zM190 69h35l15 3-13 6h-39l-13-6z"/>
-    <path fill="#744634" d="M0 74 25 70 56 85 78 84 100 95 162 96 193 89 224 88 255 72 300 79V110H0z"/>
-    <path fill="#51392d" d="M0 85 31 77 63 93 88 93 130 110H0ZM184 110l71-24 45-2v26z"/>
-    <path fill="none" stroke="#704130" stroke-width="1.6" d="M48 42q6-1 9 4 4-6 10-5m5-11q4-1 7 3 3-4 7-3"/>`,
-    // Coastal lighthouse
-    `<path fill="#c5dfce" d="M0 0h300v110H0z"/>
-    <circle cx="192" cy="39" r="24" fill="#fff2bf"/>
-    <path fill="#8ab5a3" d="M0 29 52 41 94 70 144 51 176 70 300 61V110H0Z"/>
-    <path fill="#fdf6df" d="M0 67H300V110H0Z"/>
-    <path fill="#508d80" d="M0 70H300V110H0Z"/>
-    <path stroke="#e3ecd1" stroke-width="2" d="M131 82h44m14 0h24m15 0h72m-172 10h23m59 6h42m-57-22h42"/>
-    <path fill="#fff6d5" d="M228 78l14-25v25zm17 0V59l10 19z"/>
-    <path fill="#234e43" d="M226 80h32l-6 5h-21zM0 57l64 6 39 15 57 32H0z"/>
-    <path fill="#51784f" d="M0 54Q55 53 105 75L0 88Z"/>
-    <path fill="#fff9e6" d="M66 70l5-37h12l6 41zM39 66V54h26v15z"/>
-    <path fill="#b44f37" d="M69 45h16l1 9H68zM35 54l16-11 17 11zM66 23l11-8 11 8z"/>
-    <path fill="#214e42" d="M68 24h18v10H68zM74 61h6v10h-6zM47 58h6v8h-6z"/>
-    <path fill="#ffe9a3" d="M72 25h10v6H72z"/>
-    <path fill="none" stroke="#365947" stroke-width="1.6" d="M135 31q4-1 8 4 4-5 9-4m6-10q3 0 6 3 3-4 7-3"/>`,
+// The public catalog keeps these descriptions in info.toml alongside the downloads.
+// Installed ZIP/JSON files carry their own sources and license, but no catalog metadata.
+const shelfCatalog = new Map([
+  ["errrc-xingce", ["公务员考试", "2025–2026 年各地行测真题，含国考和省考。保留原卷、材料、配图与解析。"]],
+  ["esq-0e3c23eb01a6d00cde898de1", ["考研英语", "2002、2010–2026 年客观题，含完形填空、阅读理解和 Part B。"]],
+  ["esq-a6de3009b6fe1283f0825854", ["考研英语", "2010–2025 年客观题，含完形填空、阅读理解和 Part B。"]],
+  ["hit-cs-retest", ["大学计算机", "集合论与图论、数据库、代数、逻辑与算法，附解析及争议题校注。"]],
+  ["course-huanggang", ["初中", "选自掌上100《初中全科目 黄冈全优卷》，收录七、八年级数学、英语、物理、生物、历史、地理。"]],
+  ["junior-picks", ["初中", "选自《首席中考真题分类卷》，涵盖语文、数学、英语，配有参考答案和解析。"]],
+]);
+const shelfNumber = n => n.toLocaleString("zh-CN");
+const shelfWords = text => text.toLowerCase().replace(/[\s()（）]/g, "");
+
+function describeBank(card) {
+  const subjects = [...new Set(card.sections.map(s => s.split(/\s+·\s+/, 1)[0].trim()))];
+  const [category, summary] = shelfCatalog.get(card.id) || [
+    "其他", subjects.length > 2 ? subjects.slice(0, 2).join("、") + "等" : subjects.join(" · "),
   ];
-  const scene = hash % scenes.length;
-  return `<svg class="shelf-art" viewBox="0 0 300 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="scene-${scene}">${scenes[scene]}</g></svg>`;
+  // Preserve word boundaries between fields, but allow spaced and unspaced filenames.
+  const search = [card.id, card.title, category, summary, card.source,
+    ...card.sections, ...(card.sources || [])].map(shelfWords).join("\n");
+  return { ...card, category, summary, search };
 }
 
 function shelfCard(card) {
   const current = card.id === bank.id;
-  const pct = card.unique ? (100 * card.practiced) / card.unique : 0;
-  const count = card.id === "errrc-xingce" || card.count === card.unique ? "" : ` · ${card.count} 题次`;
-  // Chapters often repeat the course before the separator. Keep full names for search.
-  const subjects = [...new Set(card.sections.map(s => s.split(/\s+·\s+/, 1)[0].trim()))];
-  const brief = subjects.length > 6
-    ? subjects.slice(0, 3).join("、") + "等"
-    : subjects.join(" · ");
-  const chapterCount = card.sections.length > 6 ? ` · ${card.sections.length} 章` : "";
-  return `<button class="shelf-card" data-action="chooseBank:${esc(card.id)}" aria-current="${current}">
-    <span class="shelf-cover">${shelfCover(card.id)}
-      ${current ? '<span class="shelf-current">当前题库</span>' : ""}
-    </span>
-    <span class="shelf-name"><span title="${esc(card.title)}">${esc(card.title)}</span>${icon("arrow")}</span>
-    <span class="shelf-subjects">${esc(brief)}</span>
-    <span class="shelf-meta"><span><b>${card.unique}</b> 题${count}${chapterCount}</span><span>${card.low}–${card.high} 分</span></span>
-    <span class="shelf-progress"><span>已练 ${card.practiced} 题</span><b>${Math.floor(pct)}%</b></span>
-    <span class="bar"><i style="width:${pct}%"></i></span>
-  </button>`;
+  const pct = card.unique ? Math.floor(100 * card.practiced / card.unique) : 0;
+  const unit = card.id === "errrc-xingce" || card.category === "考研英语" ? "套试卷" : "个来源分组";
+  const meta = card.papers ? `${card.papers} ${unit}` : `${card.sections.length} 个章节`;
+  const shortTitle = Array.from(card.title.replace(/\s/g, "")).slice(0, 8).join("");
+  return `<article class="shelf-card" aria-current="${current}" style="--book-color: ${["#ca527d","#3882a9","#8271b1"][card.color]}">
+    <div class="shelf-intro" data-action="chooseBank:${esc(card.id)}">
+      <div class="shelf-cover" aria-hidden="true"><span>${esc(shortTitle)}</span></div>
+      <div>
+        <div class="shelf-category">${esc(card.category)}${current ? '<span>当前题库</span>' : ""}</div>
+        <h2 class="shelf-name">${esc(card.title)}</h2>
+        <strong class="shelf-meta">${shelfNumber(card.unique)} 题 · ${meta}</strong>
+        <p class="shelf-subjects">${esc(card.summary)}</p>
+      </div>
+    </div>
+    <div class="shelf-distribution">
+      <div class="split"><b>难度分布</b><small>${card.low}–${card.high} 分</small></div>
+      <div class="shelf-bands" aria-hidden="true">${card.bins.map(n => `<i style="flex:${n}" ${n ? "" : "hidden"}></i>`).join("")}</div>
+      <div class="shelf-keys">${card.bins.map((n, i) => `<span>${ranges[i][2].replace(" ", "")} <b>${shelfNumber(n)}</b></span>`).join("")}</div>
+    </div>
+    <details><summary>章节、来源与许可</summary></details>
+    <div class="shelf-foot">
+      <div class="shelf-progress">
+        <div>已练 ${shelfNumber(card.practiced)} 题 <b>${pct}%</b></div>
+        <span class="bar"><i style="width:${pct}%"></i></span>
+      </div>
+      <button class="primary" data-action="chooseBank:${esc(card.id)}" aria-label="进入题库 ${esc(card.title)}">进入题库 ${icon("arrow")}</button>
+    </div>
+  </article>`;
 }
 
 async function openShelf() {
-  popup(`我的书架 <small id="shelfCount"></small>`, `
-    <div class="shelf-actions">
-      <input id="findBank" type="search" aria-label="搜索题库" placeholder="搜索题库、出处、章节或 ID">
-      ${btn("import", "导入题库", "primary", "plus")}
+  main.innerHTML = `<section class="shelf-page">
+    <div class="shelf-banner">
+      <h1>我的书架</h1><p id="shelfTotal">正在读取进度…</p>
+      <label>${icon("search")}<input id="findBank" type="search" aria-label="搜索题库、学科、出处、章节或 ID" placeholder="搜索题库、学科、出处或章节" autocomplete="off"></label>
     </div>
-    <div id="bankCards" aria-live="polite">正在读取进度…</div>`);
-  const input = $("#findBank"), result = $("#bankCards");
-  if (!matchMedia("(pointer: coarse)").matches) input.focus({ preventScroll: true });
+    <div class="shelf-toolbar">
+      <div id="shelfFilters" role="group" aria-label="题库分类"></div>
+      <small id="shelfCount" role="status"></small>
+    </div>
+    <div id="bankCards"></div>
+  </section>`;
+  const input = $("#findBank"), result = $("#bankCards"), filters = $("#shelfFilters");
   await pending;
-  const cards = await request("/shelf");
+  let cards;
+  try {
+    cards = (await request("/shelf")).map(describeBank);
+  } catch (e) {
+    if (result.isConnected) {
+      $("#shelfTotal").textContent = "书架加载失败";
+      result.innerHTML = btn("shelf", "重试");
+      toast(e.message);
+    }
+    return;
+  }
   if (!result.isConnected) return;
   const byTitle = new Intl.Collator("zh-CN", { numeric: true });
-  cards.sort((a, b) => byTitle.compare(a.title, b.title) || a.id.localeCompare(b.id));
-  modal.dataset.shelfSize = Math.min(cards.length, 3);
+  const order = [...shelfCatalog.keys()];
+  const rank = card => shelfCatalog.has(card.id) ? order.indexOf(card.id) : order.length;
+  cards.sort((a, b) => rank(a) - rank(b) || byTitle.compare(a.title, b.title) || a.id.localeCompare(b.id));
+  cards.forEach((card, i) => { card.color = i % 3; });
+  $("#shelfTotal").textContent = `${cards.length} 本题库　/　${shelfNumber(cards.reduce((n, c) => n + c.unique, 0))} 道题`;
+  const categories = [...new Set(cards.map(c => c.category))].sort();
+  let category = "";
+  filters.innerHTML = ["", ...categories].map(c =>
+    `<button value="${esc(c)}" aria-pressed="${!c}">${esc(c || "全部")}</button>`).join("");
+
+  // Expand on demand: a single bank can contain hundreds of chapters.
   function filter() {
-    const words = input.value.trim().toLowerCase().split(/\s+/);
-    const matches = cards.filter((card) => {
-      const text = [card.id, card.title, ...card.sections, ...(card.sources || [])].join(" ").toLowerCase();
-      const compact = text.replace(/[\s()（）]/g, "");
-      return words.every((word) => text.includes(word) || compact.includes(word));
-    });
-    $("#shelfCount").textContent = matches.length === cards.length
-      ? `共 ${cards.length} 本` : `${matches.length} / ${cards.length} 本`;
+    const words = input.value.trim().split(/\s+/).map(shelfWords);
+    const matches = cards.filter(c => (!category || c.category === category) &&
+      words.every(word => c.search.includes(word)));
+    for (const b of filters.children) b.setAttribute("aria-pressed", b.value === category);
+    $("#shelfCount").textContent = `共 ${matches.length} 本`;
+    $("#shelfCount").classList.toggle("unfiltered", !category && !input.value.trim());
     result.innerHTML = matches.map(shelfCard).join("") ||
-      "<p>没有匹配的题库，请换个关键词。</p>";
+      '<div class="shelf-empty"><p>没有匹配的题库</p><button>清除筛选</button></div>';
+    if (!matches.length) {
+      result.querySelector("button").onclick = () => {
+        input.value = category = "";
+        filter();
+        input.focus();
+      };
+    }
+    result.querySelectorAll("details").forEach((details, index) => {
+      details.ontoggle = () => {
+        if (!details.open || details.childElementCount > 1) return;
+        const c = matches[index];
+        details.insertAdjacentHTML("beforeend", `<div class="shelf-info" tabindex="0">
+          <b>章节 · ${c.sections.length}</b><p>${esc(c.sections.join(" / "))}</p>
+          <b>来源</b><p>${esc(c.source)}</p>
+          <b>题库许可</b><p>${esc(c.license)}</p>
+        </div>`);
+      };
+    });
   }
+  filters.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    category = b.value;
+    filter();
+  };
   input.oninput = filter;
   filter();
 }

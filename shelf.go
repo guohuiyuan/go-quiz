@@ -10,6 +10,10 @@ import (
 type shelfCard struct {
 	ID        string   `json:"id"`
 	Title     string   `json:"title"`
+	Source    string   `json:"source"`
+	License   string   `json:"license"`
+	Papers    int      `json:"papers"`
+	Bins      [3]int   `json:"bins"`
 	Count     int      `json:"count"`
 	Unique    int      `json:"unique"`
 	Practiced int      `json:"practiced"`
@@ -21,10 +25,11 @@ type shelfCard struct {
 
 func (c *shelfCard) summarize(body, state []byte) error {
 	var content struct {
-		PaperIndex []struct{ OCRSource string }
-		Questions  []struct {
-			ID, Section, OCRSource string
-			Rating                 int
+		Source, License string
+		PaperIndex      []struct{ Paper, OCRSource string }
+		Questions       []struct {
+			ID, Section, Paper, OCRSource string
+			Rating                        int
 		}
 	}
 	var progress struct {
@@ -37,15 +42,22 @@ func (c *shelfCard) summarize(body, state []byte) error {
 	if err := json.Unmarshal(state, &progress); err != nil {
 		return err
 	}
+	c.Source, c.License = content.Source, content.License
 	seen, sections := map[string]bool{}, map[string]bool{}
-	sources := map[string]bool{}
+	papers, sources := map[string]bool{}, map[string]bool{}
 	for _, part := range content.PaperIndex {
-		if !sources[part.OCRSource] {
+		if part.Paper != "" {
+			papers[part.Paper] = true
+		}
+		if part.OCRSource != "" && !sources[part.OCRSource] {
 			sources[part.OCRSource] = true
 			c.Sources = append(c.Sources, part.OCRSource)
 		}
 	}
 	for _, q := range content.Questions {
+		if len(content.PaperIndex) == 0 && q.Paper != "" {
+			papers[q.Paper] = true
+		}
 		if q.OCRSource != "" && !sources[q.OCRSource] {
 			sources[q.OCRSource] = true
 			c.Sources = append(c.Sources, q.OCRSource)
@@ -65,6 +77,14 @@ func (c *shelfCard) summarize(body, state []byte) error {
 		if v := progress.Levels[q.ID]; validRating(v) {
 			r = v
 		}
+		switch {
+		case r <= 1700:
+			c.Bins[0]++
+		case r <= 2000:
+			c.Bins[1]++
+		default:
+			c.Bins[2]++
+		}
 		if c.Low == 0 || r < c.Low {
 			c.Low = r
 		}
@@ -73,6 +93,7 @@ func (c *shelfCard) summarize(body, state []byte) error {
 		}
 	}
 	c.Unique = len(seen)
+	c.Papers = len(papers)
 	return nil
 }
 
