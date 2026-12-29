@@ -273,6 +273,18 @@ def test_server(url):
     expect(page.locator("#shelfCategories button")).to_have_text(
         ["全部", "公考", "考研", "初中", "高中", "小学", "其他"]
     )
+    assert page.evaluate("""() => [
+        sectionGroups("行测 · 言语理解", true),
+        sectionGroups("数量关系与资料分析 · 现期比重", true),
+        sectionGroups("数理能力 · 行程问题", true),
+        sectionGroups("数理能力 · 综合", true),
+        sectionGroups("常识判断（多选题）", true),
+        sectionGroups("科技常识 · 基础", false),
+        sectionGroups("知觉速度与准确性", true),
+    ]""") == [
+        ["言语理解与表达"], ["资料分析"], ["数量关系"], ["数量关系", "资料分析"],
+        ["常识判断"], ["科技常识"], ["知觉速度与准确性"],
+    ]
     civil = page.evaluate("""() => [
         {id: "gk-xc-cn", title: "国考行测真题"},
         {id: "gk-sl-east1", title: "华东申论真题", sources: ["省考/江苏/2024/申论-A类.md", "省考/上海/2025/申论-B类.md"]},

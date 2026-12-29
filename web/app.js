@@ -386,12 +386,37 @@ function switcher() {
 function sections() {
   return [...new Set(items().map((q) => q.section))];
 }
+// Keep the original section as the practice key, including regional paper terminology.
+const xingceGroups = [
+  ["政治理论", /^(政治理论|时事政治|新思想)$/],
+  ["常识判断", /^(常识|基本常识|人文常识|经济常识|科技常识)/],
+  ["言语理解与表达", /^(言语|阅读理解|片段阅读|段落阅读|语句表达|实词填空|选词填空|逻辑填空)/],
+  ["数量关系", /^(数量关系|数字推理|数学运算)/],
+  ["判断推理", /^(判断推理|推理判断|定义判断|逻辑推理|类比推理|图形推理|演绎推理|逻辑判断|科学推理|思维能力测验)/],
+  ["资料分析", /^(资料分析|资科分析|资料分斩|增长|比重)$/],
+];
+function sectionGroups(label, xingce) {
+  const parts = label.split(" · ");
+  if (!xingce) return parts.length > 1 ? [parts[0].trim()] : [];
+  if (parts[0] === "行测" && parts.length > 1) parts.shift();
+  const [area, topic] = parts;
+  if (area === "数理能力" || area === "数量关系与资料分析") {
+    if (!topic || topic === "综合") return ["数量关系", "资料分析"];
+    if (/统计[图表]|资料|增长|比重|现期|基期|综合分析|比值|两期平均数/.test(topic)) return ["资料分析"];
+    return ["数量关系"];
+  }
+  return [xingceGroups.find(([, pattern]) => pattern.test(area))?.[0] || area];
+}
 // Filter rendered rows in place so practice actions keep their original section indices.
 function sectionFilters(root, selector, labels, copyFrom) {
-  if (labels.length < 4) return;
-  const prefixes = labels.map((s) => s.includes(" · ") ? s.split(" · ")[0].trim() : "");
-  const groups = [...new Set(prefixes.filter(Boolean))];
-  const grouped = groups.length > 1 && groups.length < labels.length;
+  const xingce = personal() || bank.id.startsWith("gk-xc-") ||
+    (bank.id.startsWith("kb-") && bank.title.includes("行测"));
+  if (labels.length < (xingce ? 2 : 4)) return;
+  const prefixes = labels.map((s) => sectionGroups(s, xingce));
+  const present = new Set(prefixes.flat());
+  const ordered = xingce ? xingceGroups.map(([s]) => s).filter(s => present.has(s)) : [];
+  const groups = [...new Set([...ordered, ...present])];
+  const grouped = groups.length > 1 && (xingce || groups.length < labels.length);
   if (!grouped && labels.length < 10) return;
   const rows = [...root.querySelectorAll(selector)];
   const tools = document.createElement("div");
@@ -409,8 +434,8 @@ function sectionFilters(root, selector, labels, copyFrom) {
     const words = search.value.trim().toLowerCase().split(/\s+/);
     let count = 0;
     rows.forEach((row, i) => {
-      row.hidden = !!group?.value && group.value !== prefixes[i] ||
-        !words.every((word) => labels[i].toLowerCase().includes(word));
+      row.hidden = !!group?.value && !prefixes[i].includes(group.value) ||
+        !words.every((word) => [labels[i], ...prefixes[i]].some(s => s.toLowerCase().includes(word)));
       if (!row.hidden) count++;
     });
     tools.querySelector("small").textContent = count ? `${count} 个专题` : "没有匹配的专题";
