@@ -623,13 +623,25 @@ const examSummaries = new Map([
   ...["311", "333", "313", "314", "315", "414", "397", "497"].map(k => ["kaoyan-" + k, "统考真题选录，含回忆版。按年份选卷，主观题可对照答案自评。"]),
 ]);
 const shelfSubjects = new Map([
-  ["公考", ["行测", "申论", "面试", "公共基础知识"]],
+  ["公考", ["行测", "申论", "国考", "省考", "面试", "公共基础知识"]],
   ["考研", [...examSubjects.values(), "计算机复试"]],
   ["初中", schoolSubjects], ["高中", schoolSubjects], ["小学", schoolSubjects],
 ]);
 
 // Local imports have no info.toml. Combined banks use “科目 · 专题” sections.
 function shelfClassification(card, groups) {
+  const civil = /^gk-(xc|sl)-([a-z0-9-]+)$/.exec(card.id);
+  if (civil) {
+    const exam = civil[1] === "xc" ? "行测" : "申论";
+    const area = civil[2].split("-")[0];
+    const national = area === "cn" || area === "early";
+    const summary = national
+      ? (area === "early" && exam === "行测" ? "保留原卷页和解析页，按题号作答。" :
+          exam === "申论" ? "按年份和卷型练习，对照给定材料和参考作答自评。" : "按年份和卷型选择试卷，含材料、题图和参考答案。")
+      : [...new Set((card.sources || []).map(s => /^省考\/([^/]+)\//.exec(s)?.[1]).filter(Boolean))].join("、");
+    const subjects = area === "ga" ? [exam] : [exam, national ? "国考" : "省考"];
+    return ["公考", subjects, summary || "按年份和地区选卷，参考答案仅供学习。"];
+  }
   if (examSubjects.has(card.id)) return ["考研", [examSubjects.get(card.id)]];
   if (card.id === "kaoyan-zhenti") return ["考研", ["综合"]];
   const title = shelfWords(card.title);
@@ -657,6 +669,7 @@ function describeBank(card) {
   // Preserve word boundaries between fields, but allow spaced and unspaced filenames.
   const search = [card.id, card.title, category, summary, card.source,
     ...subcategories.map(s => category + s), category === "公考" ? "公务员考试" : "",
+    ...(category === "公考" ? subcategories.slice(1).map(s => s + subcategories[0]) : []),
     card.id === "hit-cs-retest" ? "大学计算机" : "",
     ...card.sections, ...(card.sources || [])].map(shelfWords).join("\n");
   return { ...card, category, subcategories, label, summary, search };
@@ -665,9 +678,10 @@ function describeBank(card) {
 function shelfCard(card) {
   const current = card.id === bank.id;
   const pct = card.unique ? Math.floor(100 * card.practiced / card.unique) : 0;
-  const unit = card.id === "errrc-xingce" || (card.category === "考研" && card.id !== "hit-cs-retest") ? "套试卷" : "个来源分组";
+  const unit = card.id.startsWith("gk-") ? "份试卷或选录" : card.id === "errrc-xingce" || (card.category === "考研" && card.id !== "hit-cs-retest") ? "套试卷" : "个来源分组";
   const meta = card.papers ? `${card.papers} ${unit}` : `${card.sections.length} 个章节`;
-  const shortTitle = Array.from(card.title.replace(/\s/g, "")).slice(0, 8).join("");
+  const coverTitle = card.title.replace(/（[12][0-9]{3}[^）]*）$/, "");
+  const shortTitle = Array.from(coverTitle.replace(/\s/g, "")).slice(0, 8).join("");
   return `<article class="shelf-card" aria-current="${current}" style="--book-color: ${["#ca527d","#3882a9","#8271b1"][card.color]}">
     <div class="shelf-intro" data-action="chooseBank:${esc(card.id)}">
       <div class="shelf-cover" aria-hidden="true"><span>${esc(shortTitle)}</span></div>

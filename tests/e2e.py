@@ -273,6 +273,15 @@ def test_server(url):
     expect(page.locator("#shelfCategories button")).to_have_text(
         ["全部", "公考", "考研", "初中", "高中", "小学", "其他"]
     )
+    civil = page.evaluate("""() => [
+        {id: "gk-xc-cn", title: "国考行测真题"},
+        {id: "gk-sl-east1", title: "华东申论真题", sources: ["省考/江苏/2024/申论-A类.md", "省考/上海/2025/申论-B类.md"]},
+        {id: "gk-xc-early-1", title: "国考行测真题（原卷图版）"},
+    ].map(c => describeBank({sections: [], source: "资料", ...c}))""")
+    assert civil[0]["subcategories"] == ["行测", "国考"]
+    assert civil[1]["category"] == "公考" and "省考" in civil[1]["subcategories"]
+    assert civil[1]["summary"] == "江苏、上海" and "省考申论" in civil[1]["search"]
+    assert "原卷页" in civil[2]["summary"]
     page.locator('#shelfCategories button[value="考研"]').click()
     page.locator('#shelfSubjects button[value="计算机复试"]').click()
     expect(cards).to_have_count(1)
