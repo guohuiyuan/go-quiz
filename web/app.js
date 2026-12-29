@@ -766,7 +766,7 @@ function question() {
   main.innerHTML = `<div class="stack article practice-page"><div class="split">${btn(r.finished ? "report" : "home", r.finished ? "返回结果" : "暂存退出", "compact")}<b>${esc(runLabel(r))}　${pos + 1} / ${ids.length}</b>${btn("card", r.finished ? "答题卡" : '<span id="time"></span> 答题卡', "compact")}</div>
  <div class="bar"><i style="width:${(100 * (pos + 1)) / ids.length}%"></i></div><div class="box stack">
  <div class="split"><div class="row wrap"><span class="badge">${questionType(q)}</span>${r.pk && !r.finished ? scoreTag(q) : btn("rate", scoreTag(q), "flat compact")}<small>${!show && (exam || mode === "random") ? "" : esc(q.section) + " " + tagsFor(q).map(t => `<span class="knowledge-tag" title="${esc(t.id)}">${esc(t.name)}${t.type ? " · " + topicLabels[t.type] : ""}</span>`).join(" ")}</small></div>${r.pk && !r.finished ? "" : btn("star", p.fav ? "已收藏" : "收藏", "compact " + (p.fav ? "on" : ""), "fav")}</div>
- ${(q.paper || q.ocrSource) && state.settings.source !== false ? `<small class="origin-name">${[q.paper, q.id, q.ocrSource && "出处　" + q.ocrSource].filter(Boolean).map(esc).join(" · ")}</small>` : ""}
+ ${(q.paper || q.ocrSource) && state.settings.source !== false ? `<small class="origin-name">${[q.paper, !/^kb-[a-f0-9]{24}$/.test(q.id) && q.id, q.ocrSource && "出处　" + q.ocrSource].filter(Boolean).map(esc).join(" · ")}</small>` : ""}
  ${studyTools(q, r, show, order, brief)}
  ${q.material ? `<div class="reading-split">
    <div class="material-pane">

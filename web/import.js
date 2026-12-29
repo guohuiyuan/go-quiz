@@ -623,13 +623,23 @@ const examSummaries = new Map([
   ...["311", "333", "313", "314", "315", "414", "397", "497"].map(k => ["kaoyan-" + k, "统考真题选录，含回忆版。按年份选卷，主观题可对照答案自评。"]),
 ]);
 const shelfSubjects = new Map([
-  ["公考", ["行测", "申论", "国考", "省考", "面试", "公共基础知识"]],
+  ["公考", ["行测", "申论", "国考", "省考", "面试", "公安招警", "选调生", "事业单位", "职测", "综应", "公共基础知识", "三支一扶", "军队文职", "教师招聘", "社区工作者", "金融监管", "证监会", "遴选", "时政专项"]],
   ["考研", [...examSubjects.values(), "计算机复试"]],
   ["初中", schoolSubjects], ["高中", schoolSubjects], ["小学", schoolSubjects],
 ]);
 
 // Local imports have no info.toml. Combined banks use “科目 · 专题” sections.
 function shelfClassification(card, groups) {
+  if (card.id.startsWith("kb-")) {
+    const title = shelfWords(card.title);
+    const subjects = shelfSubjects.get("公考").filter(s => title.includes(s));
+    if (subjects.length) {
+      const summary = subjects.includes("面试") ? "按地区选题，口述后对照参考作答自评。" :
+        subjects.includes("时政专项") ? "按考试年份选题，按当年政策及材料作答。" :
+        "按年份、地区和出处选卷。回忆版及选录仅供学习。";
+      return ["公考", subjects, summary];
+    }
+  }
   const civil = /^gk-(xc|sl)-([a-z0-9-]+)$/.exec(card.id);
   if (civil) {
     const exam = civil[1] === "xc" ? "行测" : "申论";
@@ -640,6 +650,9 @@ function shelfClassification(card, groups) {
           exam === "申论" ? "按年份和卷型练习，对照给定材料和参考作答自评。" : "按年份和卷型选择试卷，含材料、题图和参考答案。")
       : [...new Set((card.sources || []).map(s => /^省考\/([^/]+)\//.exec(s)?.[1]).filter(Boolean))].join("、");
     const subjects = area === "ga" ? [exam] : [exam, national ? "国考" : "省考"];
+    const sources = card.sources || [];
+    if (sources.some(s => s.includes("选调"))) subjects.push("选调生");
+    if (area === "ga" || sources.some(s => /公安|招警|辅警/.test(s))) subjects.push("公安招警");
     return ["公考", subjects, summary || "按年份和地区选卷，参考答案仅供学习。"];
   }
   if (examSubjects.has(card.id)) return ["考研", [examSubjects.get(card.id)]];
@@ -647,7 +660,7 @@ function shelfClassification(card, groups) {
   const title = shelfWords(card.title);
   let category = [...shelfSubjects.keys()].find(name => title.includes(name));
   if (!category) {
-    if (/公务员|行测|申论|国考|省考/.test(title)) category = "公考";
+    if (/公务员|考编|公基|行测|申论|国考|省考|职测|综应|事业单位|选调生|三支一扶|教师招聘|军队文职|公安招警|社区工作者|公共基础知识|时政专项/.test(title)) category = "公考";
     else if (/研究生|计算机复试|英语[一二]真题|数学[一二三]真题/.test(title)) category = "考研";
     else if (title.includes("中考")) category = "初中";
     else if (title.includes("高考")) category = "高中";
@@ -670,6 +683,8 @@ function describeBank(card) {
   const search = [card.id, card.title, category, summary, card.source,
     ...subcategories.map(s => category + s), category === "公考" ? "公务员考试" : "",
     ...(category === "公考" ? subcategories.slice(1).map(s => s + subcategories[0]) : []),
+    category === "公考" && subcategories.some(s => ["事业单位", "职测", "综应", "公共基础知识", "教师招聘"].includes(s)) ? "考编 事业编" : "",
+    subcategories.includes("公共基础知识") ? "公基" : "",
     card.id === "hit-cs-retest" ? "大学计算机" : "",
     ...card.sections, ...(card.sources || [])].map(shelfWords).join("\n");
   return { ...card, category, subcategories, label, summary, search };
@@ -678,7 +693,7 @@ function describeBank(card) {
 function shelfCard(card) {
   const current = card.id === bank.id;
   const pct = card.unique ? Math.floor(100 * card.practiced / card.unique) : 0;
-  const unit = card.id.startsWith("gk-") ? "份试卷或选录" : card.id === "errrc-xingce" || (card.category === "考研" && card.id !== "hit-cs-retest") ? "套试卷" : "个来源分组";
+  const unit = /^(gk|kb)-/.test(card.id) ? "份试卷或选录" : card.id === "errrc-xingce" || (card.category === "考研" && card.id !== "hit-cs-retest") ? "套试卷" : "个来源分组";
   const meta = card.papers ? `${card.papers} ${unit}` : `${card.sections.length} 个章节`;
   const coverTitle = card.title.replace(/（[12][0-9]{3}[^）]*）$/, "");
   const shortTitle = Array.from(coverTitle.replace(/\s/g, "")).slice(0, 8).join("");

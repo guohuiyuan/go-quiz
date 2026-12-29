@@ -377,11 +377,16 @@ function runClock(r) {
   timer = setInterval(tick, 500);
   tick();
 }
+// Scanned pages already contain the printed option letters.
+function printedChoices(q) {
+  return q.stem?.includes("[img:") && q.options?.length > 1 &&
+    q.options.every((text, i) => text.trim() === letters[i]);
+}
 function optionOrder(r, q) {
   const order = (q.options || []).map((_, i) => i);
   if (
     isReading(r) || !r.randomOptions ||
-    order.length <= 2 ||
+    order.length <= 2 || printedChoices(q) ||
     q.options.some((o) => /以上|上述|[A-Z]项/.test(o))
   )
     return order;
@@ -400,12 +405,14 @@ function displayLetters(order, a) {
     .join("");
 }
 function choicesHTML(r, q, a, order, show) {
+  const printed = printedChoices(q);
   const diagrams = q.options.every((o) => /^\[img:images\/[\w.-]+\]$/.test(o.trim()));
   const choices = order
     .map((v, i) => {
       const l = letters[v];
       const style = !show ? "" : q.answer.includes(l) ? "right" : a.includes(l) ? "wrong" : "";
-      const content = `<span class="letter">${letters[i]}</span><span class="text">${rich(q.options[v])}</span>`;
+      const content = `<span class="letter">${letters[i]}</span>` +
+        (printed ? "" : `<span class="text">${rich(q.options[v])}</span>`);
       const choice = btn("pick:" + l, content, "choice " + style);
       const exclude = state.settings.exclude && !show && !isReading(r) && !r.done[r.pos];
       if (diagrams) {

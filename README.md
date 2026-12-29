@@ -212,7 +212,7 @@ ZIP 根目录包含 `bank.json`、`LICENSE` 和 `images/`。用 [go-quiz-banks �
 
 ## 考公真题
 
-[国考与省考分卷目录及转换工具](https://github.com/guohuiyuan/go-quiz-banks/tree/main/gongkao) 支持把本地资料转成知晴题库。按需从「本地文件」导入单本 ZIP 或 JSON。进入「我的书架 → 公考」，可按行测、申论、国考或省考筛选，搜索地区和年份定位试卷。标有“选录”的卷子有缺题，申论按给定材料对照参考作答自评。资料仅供个人学习研究。
+[国考与省考分卷目录及转换工具](https://github.com/guohuiyuan/go-quiz-banks/tree/main/gongkao) 支持把本地资料转成知晴题库。按需从「本地文件」导入单本 ZIP 或 JSON。进入「我的书架 → 公考」，可按行测、申论、职测、综应、公基、教师招聘等科目筛选，搜索地区和年份定位试卷。标有“选录”的卷子有缺题，申论按给定材料对照参考作答自评。资料仅供个人学习研究。另见[考公考编真题来源与分科目录](https://github.com/guohuiyuan/go-quiz-banks/blob/main/gongkao/expansion.md)。
 
 ## 行测真题
 

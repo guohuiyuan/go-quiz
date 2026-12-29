@@ -277,11 +277,29 @@ def test_server(url):
         {id: "gk-xc-cn", title: "国考行测真题"},
         {id: "gk-sl-east1", title: "华东申论真题", sources: ["省考/江苏/2024/申论-A类.md", "省考/上海/2025/申论-B类.md"]},
         {id: "gk-xc-early-1", title: "国考行测真题（原卷图版）"},
+        {id: "kb-zc-a", title: "事业单位职测 A类"},
+        {id: "kb-zy-e", title: "事业单位综应 E类"},
+        {id: "kb-gj", title: "公共基础知识"},
+        {id: "kb-js", title: "教师招聘"},
+        {id: "gk-sl-ga", title: "公安招警申论"},
+        {id: "gk-xc-hb", title: "湖北行测", sources: ["省考/湖北/2025/行测-选调生.md"]},
     ].map(c => describeBank({sections: [], source: "资料", ...c}))""")
     assert civil[0]["subcategories"] == ["行测", "国考"]
     assert civil[1]["category"] == "公考" and "省考" in civil[1]["subcategories"]
     assert civil[1]["summary"] == "江苏、上海" and "省考申论" in civil[1]["search"]
     assert "原卷页" in civil[2]["summary"]
+    assert civil[3]["subcategories"] == ["事业单位", "职测"]
+    assert civil[4]["subcategories"] == ["事业单位", "综应"]
+    assert "考编" in civil[5]["search"] and "公基" in civil[5]["search"]
+    assert civil[6]["category"] == "公考" and civil[6]["subcategories"] == ["教师招聘"]
+    assert page.evaluate("""() => {
+        const scan = {stem: "[img:images/exam.png]", options: ["A", "B", "C", "D"]};
+        return printedChoices(scan) && !printedChoices({...scan, stem: "Plain"}) &&
+          !printedChoices({...scan, options: ["A", "D", "B", "C"]}) &&
+          optionOrder({randomOptions: true, seed: 17, pos: 1}, scan).join("") === "0123";
+    }""")
+    assert "公安招警" in civil[7]["subcategories"]
+    assert civil[8]["subcategories"] == ["行测", "省考", "选调生"]
     page.locator('#shelfCategories button[value="考研"]').click()
     page.locator('#shelfSubjects button[value="计算机复试"]').click()
     expect(cards).to_have_count(1)
