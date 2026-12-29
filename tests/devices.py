@@ -120,7 +120,14 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         expect(a.locator("#quarkLocal")).to_have_count(0)
         expect(a.locator("#readLink")).to_be_disabled()
         expect(a.locator("#readLink")).not_to_be_visible()
-        assert a.locator("#quarkBank option").count() >= 7
+        assert a.locator("#quarkBank option").count() >= 31
+        for n, folder in enumerate(("english-one", "english-two"), 1):
+            a.click(f"#english{n}")
+            expect(a.locator("#bankUrl")).to_have_value(
+                f"https://github.com/guohuiyuan/go-quiz-banks/blob/pages-english/{folder}/kaoyan-en{n}.zip"
+            )
+            expect(a.locator("#quarkForm")).not_to_be_visible()
+        a.click("#quarkTab")
         # An already downloaded file works before any local or cloud account exists.
         cloud_calls = []
         def observe(req):

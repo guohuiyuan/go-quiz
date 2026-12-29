@@ -1119,8 +1119,15 @@ async function act(action) {
   if (a === "account" && localStudy()) return localAccount();
   if (a === "shelf" && !solo) return render("shelf");
   if (a === "chooseBank" && !solo) {
+    const subject = $("#shelfSubjects [aria-pressed=true]")?.value;
     if (x !== bank.id) await load(x);
     else render("home");
+    // Carry the shelf selection into a combined bank's topic list.
+    const group = $(".chapters .section-filters select");
+    if (subject && group && [...group.options].some(o => o.value === subject)) {
+      group.value = subject;
+      group.dispatchEvent(new Event("change"));
+    }
     return;
   }
   if (a === "excel" && !solo) return openExcel();

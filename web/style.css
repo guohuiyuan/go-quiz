@@ -1848,17 +1848,20 @@ body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inse
 .shelf-banner label:focus-within { outline:3px solid var(--pink); outline-offset:2px; }
 #findBank { background:none; font-size:16px; flex:1; padding:12px 0; border:0; outline:none; }
 #findBank::placeholder { color:var(--muted); }
-.shelf-toolbar, #shelfFilters, .shelf-intro, .shelf-foot, .shelf-keys, .shelf-category {
+.shelf-toolbar, #shelfFilters [role=group], .shelf-intro, .shelf-foot, .shelf-keys, .shelf-category {
   display:flex;
   align-items:center;
   justify-content:space-between;
 }
 .shelf-toolbar { gap:10px; padding:23px 0 17px; }
 #shelfCount { white-space:nowrap; }
-#shelfFilters { justify-content:flex-start; flex-wrap:wrap; gap:5px; }
+#shelfFilters [role=group] { justify-content:flex-start; flex-wrap:wrap; gap:5px; }
 #shelfFilters button { padding:8px 16px; background:none; border-color:transparent; }
 #shelfFilters button:hover { border-color:var(--accent); }
 #shelfFilters [aria-pressed=true] { background:var(--action); color:white; }
+#shelfSubjects:not(:empty) { margin-top:9px; }
+#shelfSubjects button { font-size:14px; padding:6px 12px; }
+#shelfSubjects [aria-pressed=true] { background:var(--tint); color:var(--accent); }
 #bankCards {
   display:grid; gap:20px;
   grid-template-columns:repeat(3,minmax(0,1fr));
@@ -1946,7 +1949,7 @@ body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inse
   .shelf-banner { padding:26px 20px; border-radius:18px; }
   #shelfTotal { margin:5px 0 15px; }
   .shelf-toolbar { padding:15px 0 12px; gap:6px; }
-  #shelfFilters { gap:2px; }
+  #shelfFilters [role=group] { gap:2px; }
   #shelfFilters button { font-size:14px; padding:9px 11px; }
   .shelf-card { padding:16px; }
   .shelf-cover { width:68px; height:132px; }

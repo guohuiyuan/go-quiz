@@ -18,9 +18,46 @@
 | 行测真题 | 3,370 | [夸克下载](https://pan.quark.cn/s/62efd9b61945?pwd=0nnL) | `0nnL` | <!-- bank:errrc-xingce -->
 | 黄冈全优卷初中版 | 2,092 | [夸克下载](https://pan.quark.cn/s/2eaceb4cf5fd?pwd=UdAM) | `UdAM` | <!-- bank:course-huanggang -->
 | 初中语数英精选 | 1,947 | [夸克下载](https://pan.quark.cn/s/566d2bc10e0c?pwd=i48H) | `i48H` | <!-- bank:junior-picks -->
-| 哈工大计算机复试资料题库 | 1,127 | [夸克下载](https://pan.quark.cn/s/1f054e114d88?pwd=8sW0) | `8sW0` | <!-- bank:hit-cs-retest -->
-| 考研英语一真题 | 805 | [夸克下载](https://pan.quark.cn/s/a228aa6e4cbe?pwd=dK1x) | `dK1x` | <!-- bank:esq-0e3c23eb01a6d00cde898de1 -->
-| 考研英语二真题 | 720 | [夸克下载](https://pan.quark.cn/s/60fafe2b81d7?pwd=3jhW) | `3jhW` | <!-- bank:esq-a6de3009b6fe1283f0825854 -->
+| 哈工大计算机复试资料题库 | 1,161 | [夸克下载](https://pan.quark.cn/s/546264aacf6d?pwd=o9Kt) | `o9Kt` | <!-- bank:hit-cs-retest -->
+
+### 考研分科更新
+
+[英语一在线练习](https://guohuiyuan.github.io/go-quiz-banks/practice/kaoyan-en1/) · [英语二在线练习](https://guohuiyuan.github.io/go-quiz-banks/practice/kaoyan-en2/) · [题库书架](https://guohuiyuan.github.io/go-quiz-banks/)
+
+英语一、英语二各 18 套，覆盖 2010–2027 年，含完形填空、阅读理解、Part B 新题型、翻译和大小作文。2027 年为回忆版。2009 年及以前请选英语统考。
+
+共 26 个分科题库，收录 46,252 道题，含历年卷选录和专题练习。2027 年为回忆版，部分年份有缺题，争议题按题内说明核对。英语统考 2002 至 2004 年提供模拟听力练习。题目和解析保留来源及原有许可，仅供个人复习。
+
+复制对应的夸克链接，在知晴「导入题库 → 链接导入」中粘贴并确认。也可以下载单科 ZIP 或 JSON，从「本地文件」导入。更新时使用同一科目的链接，按提示确认替换。英语一、二已更新为含翻译和写作的分科版，旧版练习进度不会自动迁移。
+
+| 科目与年份 | 收录题数 | 导入链接 | 提取码 |
+| --- | ---: | --- | --- |
+| 英语一（2010—2027） | 936 | [夸克下载](https://pan.quark.cn/s/01173542c512?pwd=p1fu) | `p1fu` | <!-- bank:kaoyan-en1 -->
+| 英语二（2010—2027） | 864 | [夸克下载](https://pan.quark.cn/s/48a7d18050d6?pwd=DZt2) | `DZt2` | <!-- bank:kaoyan-en2 -->
+| 英语统考（1980—2009） | 2,051 | [夸克下载](https://pan.quark.cn/s/86090ab6113b?pwd=bt5i) | `bt5i` | <!-- bank:kaoyan-en -->
+| 数学一（1987—2027） | 1,124 | [夸克下载](https://pan.quark.cn/s/330c41404747?pwd=KYpM) | `KYpM` | <!-- bank:kaoyan-m1 -->
+| 数学二（1987—2027） | 893 | [夸克下载](https://pan.quark.cn/s/78580d8ce182?pwd=xnlo) | `xnlo` | <!-- bank:kaoyan-m2 -->
+| 数学三（1987—2027） | 1,113 | [夸克下载](https://pan.quark.cn/s/c5d6d3950512?pwd=EnaK) | `EnaK` | <!-- bank:kaoyan-m3 -->
+| 思想政治理论（2003—2027） | 946 | [夸克下载](https://pan.quark.cn/s/43831e659729?pwd=r7yZ) | `r7yZ` | <!-- bank:kaoyan-pol -->
+| 政治（文科）（1994—2002） | 282 | [夸克下载](https://pan.quark.cn/s/c3193218a8b6?pwd=hgML) | `hgML` | <!-- bank:kaoyan-polw -->
+| 政治（理科）（1994—2002） | 286 | [夸克下载](https://pan.quark.cn/s/a1cb153a495c?pwd=qF0p) | `qF0p` | <!-- bank:kaoyan-pols -->
+| 计算机408（2009—2027） | 893 | [夸克下载](https://pan.quark.cn/s/f9cdff2bb6ef?pwd=v1fQ) | `v1fQ` | <!-- bank:kaoyan-cs -->
+| 199管理类综合能力（2009—2027） | 1,083 | [夸克下载](https://pan.quark.cn/s/8d5e30498e24?pwd=xEgj) | `xEgj` | <!-- bank:kaoyan-199 -->
+| 396经济类综合能力（2011—2027） | 816 | [夸克下载](https://pan.quark.cn/s/93feffbda4a0?pwd=vRxu) | `vRxu` | <!-- bank:kaoyan-396 -->
+| 306西医综合（1988—2026） | 12,326 | [夸克下载](https://pan.quark.cn/s/542e50f8239f?pwd=2fyd) | `2fyd` | <!-- bank:kaoyan-306 -->
+| 307中医综合（1991—2026） | 9,106 | [夸克下载](https://pan.quark.cn/s/9215519b83bd?pwd=yTGp) | `yTGp` | <!-- bank:kaoyan-307 -->
+| 312心理学（2007—2026） | 5,737 | [夸克下载](https://pan.quark.cn/s/ae309eecbe59?pwd=AtMV) | `AtMV` | <!-- bank:kaoyan-psy -->
+| 398法硕基础（非法学）（2014—2026） | 1,190 | [夸克下载](https://pan.quark.cn/s/89374fdfa88c?pwd=UGA2) | `UGA2` | <!-- bank:kaoyan-398 -->
+| 498法硕综合（非法学）（2014—2026） | 1,098 | [夸克下载](https://pan.quark.cn/s/51165f8c7ba3?pwd=7yRk) | `7yRk` | <!-- bank:kaoyan-498 -->
+| 311教育学（2007—2026） | 1,122 | [夸克下载](https://pan.quark.cn/s/3a2d489fe2bd?pwd=GkfA) | `GkfA` | <!-- bank:kaoyan-311 -->
+| 333教育综合（2024—2026） | 108 | [夸克下载](https://pan.quark.cn/s/cca0343c189d?pwd=B67A) | `B67A` | <!-- bank:kaoyan-333 -->
+| 313历史学（2007—2026） | 622 | [夸克下载](https://pan.quark.cn/s/9502fad004e4?pwd=aSiM) | `aSiM` | <!-- bank:kaoyan-313 -->
+| 314数学（农）（2008—2026） | 429 | [夸克下载](https://pan.quark.cn/s/348aa9b6da48?pwd=syfq) | `syfq` | <!-- bank:kaoyan-314 -->
+| 315化学（农）（2008—2026） | 1,163 | [夸克下载](https://pan.quark.cn/s/9f3fcdb9c183?pwd=5KvZ) | `5KvZ` | <!-- bank:kaoyan-315 -->
+| 414植物生理学与生物化学（2025—2026） | 64 | [夸克下载](https://pan.quark.cn/s/daa953fdac22?pwd=uAnK) | `uAnK` | <!-- bank:kaoyan-414 -->
+| 397法硕基础（法学）（2014—2026） | 494 | [夸克下载](https://pan.quark.cn/s/978423f581a5?pwd=D46z) | `D46z` | <!-- bank:kaoyan-397 -->
+| 497法硕综合（法学）（2014—2026） | 494 | [夸克下载](https://pan.quark.cn/s/2dbd594f8056?pwd=nvob) | `nvob` | <!-- bank:kaoyan-497 -->
+| 203日语（2005—2026） | 1,012 | [夸克下载](https://pan.quark.cn/s/fe6297ed6044?pwd=zopQ) | `zopQ` | <!-- bank:kaoyan-203 -->
 <!-- quark-banks:end -->
 
 支持单个 ZIP、JSON 或 ESQ 文件，最大 64 MiB。转存目录为夸克网盘 `/知晴题库/分享ID`，本人分享直接下载。夸克登录加密保存在本机，重启后登录知晴即可继续使用。若夸克授权失效，需要重新登录夸克。「设置 → 本机账号」可以查看 Cookie、修改密码或清除夸克登录。清除登录不会删除网盘文件。下载和使用请遵守各题库原始许可。
@@ -67,7 +104,7 @@
 
 点击首页左侧头像，可以设置本机昵称和头像（PNG、JPEG 或 WebP，最大 3 MiB）。头像、昵称和作答记录不会进入导出作品。
 
-[在线刷行测真题](https://guohuiyuan.github.io/go-quiz-banks/) · [下载应用](https://github.com/guohuiyuan/go-quiz/releases) · [题库仓库](https://github.com/guohuiyuan/go-quiz-banks)。GitHub Release、Docker 和默认源码构建均不带题目。首次使用请导入题库，升级沿用已有数据库。网页版行测和三端作品默认内置行测。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
+[在线题库书架](https://guohuiyuan.github.io/go-quiz-banks/) · [下载应用](https://github.com/guohuiyuan/go-quiz/releases) · [题库仓库](https://github.com/guohuiyuan/go-quiz-banks)。GitHub Release、Docker 和默认源码构建均不带题目。首次使用请导入题库，升级沿用已有数据库。网页版行测和三端作品默认内置行测。题库、图片和进度保存在本机，默认路径是 Go 的 `os.UserConfigDir()/go-quiz/quiz.db`，Windows 对应 `%APPDATA%\go-quiz\quiz.db`。备份时先退出，再复制这个文件。请勿将个人数据库放进仓库。
 
 - 点「导入 → 链接导入」读取公开仓库，或在「本地文件」中选择知晴 JSON、媒体 ZIP、英语 ESQ 或行测 ZIP。确认更新同 ID 且内容有变化的题库后，会替换题目、清除当前组和历史试卷，保留按题号记录的统计、错题、收藏、笔记和手动难度。
 - 「专题训练」和「题库目录 → 按章练习」支持按学科、册别或年份筛选长目录。章节名用 ` · ` 分隔时，第一段作为分组。搜索框支持用空格组合多个关键词，例如 `2024 绘画`。
@@ -175,7 +212,7 @@ ZIP 根目录包含 `bank.json`、`LICENSE` 和 `images/`。用 [go-quiz-banks �
 
 ## 行测真题
 
-点「导入 → 链接导入 → 夸克网盘」可选择行测真题。也可以从 [知晴题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入 → 本地文件」选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
+主分支整包收录行测、哈工大复试和两本初中题库。考研分科请使用上表的夸克链接，或在新版「链接导入」中选择英语一、英语二快捷入口。也可以从 [知晴题库仓库](https://github.com/guohuiyuan/go-quiz-banks/tree/main/xingce) 下载 `errrc-xingce.zip`，点击「导入 → 本地文件」选择完整压缩包。题目、解析、材料、配图和原始许可均在包内。已导入相同上游版本的用户无需重新导入。
 
 也可从 [ERRRC/xingcezhenti](https://github.com/ERRRC/xingcezhenti) 的 Code → Download ZIP 获取原包，在知晴中直接导入 ZIP。导入器解析 Markdown、共享材料、选项、解析和本地图片，并在「来源和条款」中保留上游 LICENSE。适配测试版本为 [3016728](https://github.com/ERRRC/xingcezhenti/tree/3016728e6f8e07e335904b849435f2f116893e48)，72 套卷共 8,418 条，跨卷按 qid 去重后 3,370 题，含 4,595 张图片。8 道无选项的判断题按 A 正确、B 错误处理。
 
@@ -212,7 +249,7 @@ go build -tags server -o quiz-server .
 
 在[在线书架](https://guohuiyuan.github.io/go-quiz-banks/catalog/)按学科筛选，查看难度分布、章节、来源与许可。可在线练习、下载单本或复制仓库地址导入。网页进度保存在当前浏览器。制作新题库可[下载模板](https://guohuiyuan.github.io/go-quiz-banks/starter.zip)。
 
-在知晴首页点「我的书架」进入独立书架页。按分类筛选，或输入题库名、学科、出处、章节或 ID 搜索已导入的题库。每本书展示去重后的题量、难度分布和已练进度，难度包含手动调整。展开卡片可查看章节、来源与许可。点「进入题库」回到该题库的练习首页，也可以在书架右上角导入新题库。首页仍可用下拉框快速切换。
+在知晴首页点「我的书架」进入独立书架页。先选公考、考研、初中、高中或小学，再按已导入的科目筛选。英语一、英语二等分科包各自导入、更新和记录进度，旧合包仍可在「考研 → 综合」中打开。也可以输入题库名、学科、出处、章节或 ID 搜索。每本书展示去重后的题量、难度分布和已练进度，难度包含手动调整。展开卡片可查看章节、来源与许可。点「进入题库」回到该题库的练习首页，也可以在书架右上角导入新题库。首页仍可用下拉框快速切换。
 
 ## 自建离线版
 

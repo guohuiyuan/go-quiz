@@ -270,6 +270,19 @@ def test_server(url):
         assert len({y for y, x, _ in positions}) == (3 + columns - 1) // columns
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.set_viewport_size(viewport)
+    expect(page.locator("#shelfCategories button")).to_have_text(
+        ["全部", "公考", "考研", "初中", "高中", "小学", "其他"]
+    )
+    page.locator('#shelfCategories button[value="考研"]').click()
+    page.locator('#shelfSubjects button[value="计算机复试"]').click()
+    expect(cards).to_have_count(1)
+    expect(brief).to_be_visible()
+    page.locator('#shelfCategories button[value="其他"]').click()
+    expect(page.locator("#shelfSubjects button")).to_have_count(0)
+    expect(cards).to_have_count(2)
+    page.locator('#shelfCategories button[value="小学"]').click()
+    page.locator(".shelf-empty button").click()
+    expect(cards).to_have_count(3)
     page.fill("#findBank", "第1册.pdf")
     expect(cards).to_have_count(1)
     expect(brief).to_be_visible()

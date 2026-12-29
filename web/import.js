@@ -13,16 +13,112 @@ const quarkBanks = [
     "初中语数英精选"
   ],
   [
-    "https://pan.quark.cn/s/1f054e114d88?pwd=8sW0",
+    "https://pan.quark.cn/s/546264aacf6d?pwd=o9Kt",
     "哈工大计算机复试资料题库"
   ],
   [
-    "https://pan.quark.cn/s/a228aa6e4cbe?pwd=dK1x",
-    "考研英语一真题"
+    "https://pan.quark.cn/s/01173542c512?pwd=p1fu",
+    "考研英语一（2010—2027）"
   ],
   [
-    "https://pan.quark.cn/s/60fafe2b81d7?pwd=3jhW",
-    "考研英语二真题"
+    "https://pan.quark.cn/s/48a7d18050d6?pwd=DZt2",
+    "考研英语二（2010—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/86090ab6113b?pwd=bt5i",
+    "考研英语统考（1980—2009）"
+  ],
+  [
+    "https://pan.quark.cn/s/330c41404747?pwd=KYpM",
+    "考研数学一（1987—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/78580d8ce182?pwd=xnlo",
+    "考研数学二（1987—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/c5d6d3950512?pwd=EnaK",
+    "考研数学三（1987—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/43831e659729?pwd=r7yZ",
+    "考研思想政治理论（2003—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/c3193218a8b6?pwd=hgML",
+    "考研政治（文科）（1994—2002）"
+  ],
+  [
+    "https://pan.quark.cn/s/a1cb153a495c?pwd=qF0p",
+    "考研政治（理科）（1994—2002）"
+  ],
+  [
+    "https://pan.quark.cn/s/f9cdff2bb6ef?pwd=v1fQ",
+    "考研计算机408（2009—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/8d5e30498e24?pwd=xEgj",
+    "考研199管理类综合能力（2009—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/93feffbda4a0?pwd=vRxu",
+    "考研396经济类综合能力（2011—2027）"
+  ],
+  [
+    "https://pan.quark.cn/s/542e50f8239f?pwd=2fyd",
+    "考研306西医综合（1988—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/9215519b83bd?pwd=yTGp",
+    "考研307中医综合（1991—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/ae309eecbe59?pwd=AtMV",
+    "考研312心理学（2007—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/89374fdfa88c?pwd=UGA2",
+    "考研398法硕基础（非法学）（2014—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/51165f8c7ba3?pwd=7yRk",
+    "考研498法硕综合（非法学）（2014—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/3a2d489fe2bd?pwd=GkfA",
+    "考研311教育学（2007—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/cca0343c189d?pwd=B67A",
+    "考研333教育综合（2024—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/9502fad004e4?pwd=aSiM",
+    "考研313历史学（2007—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/348aa9b6da48?pwd=syfq",
+    "考研314数学（农）（2008—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/9f3fcdb9c183?pwd=5KvZ",
+    "考研315化学（农）（2008—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/daa953fdac22?pwd=uAnK",
+    "考研414植物生理学与生物化学（2025—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/978423f581a5?pwd=D46z",
+    "考研397法硕基础（法学）（2014—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/2dbd594f8056?pwd=nvob",
+    "考研497法硕综合（法学）（2014—2026）"
+  ],
+  [
+    "https://pan.quark.cn/s/fe6297ed6044?pwd=zopQ",
+    "考研203日语（2005—2026）"
   ]
 ];
 function quarkURL(text) {
@@ -74,7 +170,7 @@ async function openImport(restore) {
  <div id="quarkAccount" class="split" hidden><b>夸克已登录</b><button id="logoutDrive" class="compact">退出夸克</button></div>
  <small>在线导入会转存到夸克「知晴题库」，本人分享直接下载。</small>
  </div>
- <small id="repoHint">英语题库来自 wssfk12138 的开源项目，按原许可使用。粘贴 GitHub 或 Gitee 仓库首页链接，自动导入所有题库。也支持单个 JSON、ESQ 或 ZIP 链接。</small>
+ <small id="repoHint">英语一、二各 18 套，含翻译、写作及 Part B。主仓库收录行测、哈工大复试和初中题库，其他分科请选夸克网盘。支持 GitHub、Gitee 和单个 ZIP、JSON、ESQ 链接。</small>
  <div class="stack" id="mirrorSettings">
  ${select(
    "mirror",
@@ -286,11 +382,16 @@ async function openImport(restore) {
       read.click();
   };
   for (const n of [1,2]) $("#english"+n).onclick=()=>{
-    input.value="https://github.com/wssfk12138/android-english-multiple-choice-practice-machine/blob/main/frontend/public/internal-question-bank"+(n===2?"-english-two":"")+".esq";
+    const folder = n === 1 ? "english-one" : "english-two";
+    input.value = repo + "/blob/pages-english/" + folder + "/kaoyan-en" + n + ".zip";
+    bankPick.value = "";
+    code.value = "";
     reset();
   };
   $("#officialRepo").onclick = () => {
     input.value = repo;
+    bankPick.value = "";
+    code.value = "";
     reset();
   };
   modal.addEventListener("close", () => { cookie.value = ""; scan++; controller?.abort(); }, { once: true });
@@ -485,38 +586,93 @@ function packageDialog() {
 // The public catalog keeps these descriptions in info.toml alongside the downloads.
 // Installed ZIP/JSON files carry their own sources and license, but no catalog metadata.
 const shelfCatalog = new Map([
-  ["errrc-xingce", ["公务员考试", "2025–2026 年各地行测真题，含国考和省考。保留原卷、材料、配图与解析。"]],
-  ["esq-0e3c23eb01a6d00cde898de1", ["考研英语", "2002、2010–2026 年客观题，含完形填空、阅读理解和 Part B。"]],
-  ["esq-a6de3009b6fe1283f0825854", ["考研英语", "2010–2025 年客观题，含完形填空、阅读理解和 Part B。"]],
-  ["hit-cs-retest", ["大学计算机", "集合论与图论、数据库、代数、逻辑与算法，附解析及争议题校注。"]],
-  ["course-huanggang", ["初中", "选自掌上100《初中全科目 黄冈全优卷》，收录七、八年级数学、英语、物理、生物、历史、地理。"]],
-  ["junior-picks", ["初中", "选自《首席中考真题分类卷》，涵盖语文、数学、英语，配有参考答案和解析。"]],
+  ["errrc-xingce", ["公考", ["行测"], "2025–2026 年各地行测真题，含国考和省考。保留原卷、材料、配图与解析。"]],
+  ["esq-0e3c23eb01a6d00cde898de1", ["考研", ["英语一"], "旧版客观题。2002、2010–2026 年客观题，含完形填空、阅读理解和 Part B。"]],
+  ["esq-a6de3009b6fe1283f0825854", ["考研", ["英语二"], "旧版客观题。2010–2025 年客观题，含完形填空、阅读理解和 Part B。"]],
+  ["hit-cs-retest", ["考研", ["计算机复试"], "集合论与图论、数据库、代数、逻辑与算法，附解析及争议题校注。"]],
+  ["course-huanggang", ["初中", ["数学", "英语", "物理", "生物", "历史", "地理"], "选自掌上100《初中全科目 黄冈全优卷》，收录七、八年级数学、英语、物理、生物、历史、地理。"]],
+  ["junior-picks", ["初中", ["语文", "数学", "英语"], "选自《首席中考真题分类卷》，涵盖语文、数学、英语，配有参考答案和解析。"]],
 ]);
 const shelfNumber = n => n.toLocaleString("zh-CN");
 const shelfWords = text => text.toLowerCase().replace(/[\s()（）]/g, "");
+const schoolSubjects = ["语文", "数学", "英语", "物理", "化学", "生物", "历史", "地理", "道德与法治", "思想政治", "科学", "信息技术"];
+const examSubjects = new Map([
+  ["kaoyan-en1", "英语一"], ["kaoyan-en2", "英语二"], ["kaoyan-en", "英语统考"],
+  ["kaoyan-m1", "数学一"], ["kaoyan-m2", "数学二"], ["kaoyan-m3", "数学三"],
+  ["kaoyan-pol", "思想政治理论"], ["kaoyan-polw", "政治（文科）"],
+  ["kaoyan-pols", "政治（理科）"], ["kaoyan-cs", "计算机408"],
+  ["kaoyan-199", "199管理类综合能力"], ["kaoyan-396", "396经济类综合能力"],
+  ["kaoyan-203", "203日语"],
+  ["kaoyan-306", "306西医综合"], ["kaoyan-307", "307中医综合"],
+  ["kaoyan-psy", "312心理学"], ["kaoyan-398", "398法硕基础（非法学）"],
+  ["kaoyan-311", "311教育学"], ["kaoyan-333", "333教育综合"],
+  ["kaoyan-313", "313历史学"], ["kaoyan-314", "314数学（农）"],
+  ["kaoyan-315", "315化学（农）"], ["kaoyan-414", "414植物生理学与生物化学"],
+  ["kaoyan-498", "498法硕综合（非法学）"],
+  ["kaoyan-397", "397法硕基础（法学）"], ["kaoyan-497", "497法硕综合（法学）"],
+]);
+const examSummaries = new Map([
+  ["kaoyan-en1", "2010–2027 年，含阅读 Part B、翻译和大小作文。2027 年为回忆版。"],
+  ["kaoyan-en2", "2010–2027 年，含阅读 Part B、翻译和大小作文。2027 年为回忆版。"],
+  ["kaoyan-203", "2005–2026 年日语原卷，含基础知识、阅读、翻译和写作。"],
+  ["kaoyan-306", "西医综合历年题与 CMB 专题练习，按来源区分。"],
+  ["kaoyan-307", "历年试题选录与 CMB 专题练习。"],
+  ["kaoyan-psy", "312 统考真题选录与 CPsyExam 考研专题练习。"],
+  ["kaoyan-398", "刑法学、民法学。历年试题选录、章节训练与模拟卷。"],
+  ["kaoyan-498", "法理学、宪法学、中国法制史。历年试题选录与模拟卷。"],
+  ...["311", "333", "313", "314", "315", "414", "397", "497"].map(k => ["kaoyan-" + k, "统考真题选录，含回忆版。按年份选卷，主观题可对照答案自评。"]),
+]);
+const shelfSubjects = new Map([
+  ["公考", ["行测", "申论", "面试", "公共基础知识"]],
+  ["考研", [...examSubjects.values(), "计算机复试"]],
+  ["初中", schoolSubjects], ["高中", schoolSubjects], ["小学", schoolSubjects],
+]);
+
+// Local imports have no info.toml. Combined banks use “科目 · 专题” sections.
+function shelfClassification(card, groups) {
+  if (examSubjects.has(card.id)) return ["考研", [examSubjects.get(card.id)]];
+  if (card.id === "kaoyan-zhenti") return ["考研", ["综合"]];
+  const title = shelfWords(card.title);
+  let category = [...shelfSubjects.keys()].find(name => title.includes(name));
+  if (!category) {
+    if (/公务员|行测|申论|国考|省考/.test(title)) category = "公考";
+    else if (/研究生|计算机复试|英语[一二]真题|数学[一二三]真题/.test(title)) category = "考研";
+    else if (title.includes("中考")) category = "初中";
+    else if (title.includes("高考")) category = "高中";
+    else if (title.includes("小升初")) category = "小学";
+    else return ["其他", []];
+  }
+  const known = shelfSubjects.get(category);
+  const subjects = known.filter(name => title.includes(shelfWords(name)) || groups.includes(name));
+  if (!subjects.length && category === "考研" && title.includes("政治")) subjects.push("思想政治理论");
+  return [category, subjects.length ? subjects : ["综合"]];
+}
 
 function describeBank(card) {
   const subjects = [...new Set(card.sections.map(s => s.split(/\s+·\s+/, 1)[0].trim()))];
-  const [category, summary] = shelfCatalog.get(card.id) || [
-    "其他", subjects.length > 2 ? subjects.slice(0, 2).join("、") + "等" : subjects.join(" · "),
-  ];
+  const [category, subcategories, description] = shelfCatalog.get(card.id) || shelfClassification(card, subjects);
+  const summary = description || examSummaries.get(card.id) || (examSubjects.has(card.id) ? "按年份和原卷整理，含参考答案与解析。" :
+    subjects.length > 2 ? subjects.slice(0, 2).join("、") + "等" : subjects.join(" · "));
+  const label = category + (subcategories.length ? " · " + subcategories.join("、") : "");
   // Preserve word boundaries between fields, but allow spaced and unspaced filenames.
   const search = [card.id, card.title, category, summary, card.source,
+    ...subcategories.map(s => category + s), category === "公考" ? "公务员考试" : "",
+    card.id === "hit-cs-retest" ? "大学计算机" : "",
     ...card.sections, ...(card.sources || [])].map(shelfWords).join("\n");
-  return { ...card, category, summary, search };
+  return { ...card, category, subcategories, label, summary, search };
 }
 
 function shelfCard(card) {
   const current = card.id === bank.id;
   const pct = card.unique ? Math.floor(100 * card.practiced / card.unique) : 0;
-  const unit = card.id === "errrc-xingce" || card.category === "考研英语" ? "套试卷" : "个来源分组";
+  const unit = card.id === "errrc-xingce" || (card.category === "考研" && card.id !== "hit-cs-retest") ? "套试卷" : "个来源分组";
   const meta = card.papers ? `${card.papers} ${unit}` : `${card.sections.length} 个章节`;
   const shortTitle = Array.from(card.title.replace(/\s/g, "")).slice(0, 8).join("");
   return `<article class="shelf-card" aria-current="${current}" style="--book-color: ${["#ca527d","#3882a9","#8271b1"][card.color]}">
     <div class="shelf-intro" data-action="chooseBank:${esc(card.id)}">
       <div class="shelf-cover" aria-hidden="true"><span>${esc(shortTitle)}</span></div>
       <div>
-        <div class="shelf-category">${esc(card.category)}${current ? '<span>当前题库</span>' : ""}</div>
+        <div class="shelf-category">${esc(card.label)}${current ? '<span>当前题库</span>' : ""}</div>
         <h2 class="shelf-name">${esc(card.title)}</h2>
         <strong class="shelf-meta">${shelfNumber(card.unique)} 题 · ${meta}</strong>
         <p class="shelf-subjects">${esc(card.summary)}</p>
@@ -545,7 +701,10 @@ async function openShelf() {
       <label>${icon("search")}<input id="findBank" type="search" aria-label="搜索题库、学科、出处、章节或 ID" placeholder="搜索题库、学科、出处或章节" autocomplete="off"></label>
     </div>
     <div class="shelf-toolbar">
-      <div id="shelfFilters" role="group" aria-label="题库分类"></div>
+      <div id="shelfFilters">
+        <div id="shelfCategories" role="group" aria-label="题库大类"></div>
+        <div id="shelfSubjects" role="group" aria-label="题库小类"></div>
+      </div>
       <small id="shelfCount" role="status"></small>
     </div>
     <div id="bankCards"></div>
@@ -570,24 +729,38 @@ async function openShelf() {
   cards.sort((a, b) => rank(a) - rank(b) || byTitle.compare(a.title, b.title) || a.id.localeCompare(b.id));
   cards.forEach((card, i) => { card.color = i % 3; });
   $("#shelfTotal").textContent = `${cards.length} 本题库　/　${shelfNumber(cards.reduce((n, c) => n + c.unique, 0))} 道题`;
-  const categories = [...new Set(cards.map(c => c.category))].sort();
-  let category = "";
-  filters.innerHTML = ["", ...categories].map(c =>
+  const categories = [...shelfSubjects.keys()];
+  if (cards.some(c => c.category === "其他")) categories.push("其他");
+  const primary = $("#shelfCategories"), secondary = $("#shelfSubjects");
+  let category = "", subject = "";
+  const buttons = names => ["", ...names].map(c =>
     `<button value="${esc(c)}" aria-pressed="${!c}">${esc(c || "全部")}</button>`).join("");
+  primary.innerHTML = buttons(categories);
+
+  function selectCategory(value) {
+    category = value;
+    subject = "";
+    const available = new Set(cards.filter(c => c.category === category).flatMap(c => c.subcategories));
+    const names = [...(shelfSubjects.get(category) || []), "综合"].filter(s => available.has(s));
+    secondary.innerHTML = names.length ? buttons(names) : "";
+    for (const b of primary.children) b.setAttribute("aria-pressed", b.value === category);
+  }
 
   // Expand on demand: a single bank can contain hundreds of chapters.
   function filter() {
     const words = input.value.trim().split(/\s+/).map(shelfWords);
     const matches = cards.filter(c => (!category || c.category === category) &&
+      (!subject || c.subcategories.includes(subject)) &&
       words.every(word => c.search.includes(word)));
-    for (const b of filters.children) b.setAttribute("aria-pressed", b.value === category);
+    for (const b of secondary.children) b.setAttribute("aria-pressed", b.value === subject);
     $("#shelfCount").textContent = `共 ${matches.length} 本`;
     $("#shelfCount").classList.toggle("unfiltered", !category && !input.value.trim());
     result.innerHTML = matches.map(shelfCard).join("") ||
       '<div class="shelf-empty"><p>没有匹配的题库</p><button>清除筛选</button></div>';
     if (!matches.length) {
       result.querySelector("button").onclick = () => {
-        input.value = category = "";
+        input.value = "";
+        selectCategory("");
         filter();
         input.focus();
       };
@@ -607,7 +780,8 @@ async function openShelf() {
   filters.onclick = e => {
     const b = e.target.closest("button");
     if (!b) return;
-    category = b.value;
+    if (primary.contains(b)) selectCategory(b.value);
+    else subject = b.value;
     filter();
   };
   input.oninput = filter;
