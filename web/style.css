@@ -1546,7 +1546,12 @@ select {
   .practice-page, .practice-page > .box, .response-pane { gap: 9px; }
 }
 @media (max-width: 760px) {
-  main:has(.practice-page) { margin-bottom: calc(80px + var(--safe-bottom, 0px)); }
+  /* Keep the last action scrollable above the fixed nav even when the body
+     is just one viewport tall and the last margin collapses. */
+  main:has(.practice-page) {
+    margin-bottom: 0;
+    padding-bottom: calc(80px + var(--safe-bottom, 0px) + env(safe-area-inset-bottom, 0px));
+  }
   .practice-page .choice { padding: 7px 9px; }
   .practice-actions .mobilewrap button { padding: 8px 12px; }
 }

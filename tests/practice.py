@@ -167,6 +167,19 @@ def check_choice_scroll():
             start("book", [0]);
         }""")
         assert page.evaluate("document.documentElement.scrollHeight <= innerHeight"), width
+        if width <= 760:
+            # Place the final controls just inside the viewport, behind the
+            # fixed navigation unless there is real space to scroll into.
+            page.evaluate("""() => {
+                const stem = document.querySelector('.stem');
+                const box = document.querySelector('.practice-page');
+                stem.style.minHeight = Math.max(0, stem.offsetHeight + innerHeight
+                    - box.getBoundingClientRect().bottom - 4) + 'px';
+                window.scrollTo(0, document.documentElement.scrollHeight);
+            }""")
+            assert page.evaluate("""document.querySelector('.practice-actions').getBoundingClientRect().bottom
+                <= document.querySelector('header nav').getBoundingClientRect().top + 1"""), width
+            page.evaluate("window.scrollTo(0, 0)")
         for material in (False, True):
             page.evaluate("""withMaterial => {
                 state.settings.exclude = true;
